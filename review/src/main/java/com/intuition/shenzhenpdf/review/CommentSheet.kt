@@ -1,5 +1,6 @@
 package com.intuition.shenzhenpdf.review
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -319,7 +320,7 @@ private fun ThreadSheetHost() {
                 Spacer(Modifier.height(16.dp))
             }
             Column(Modifier.padding(horizontal = 24.dp)) {
-                OutlinedButton(enabled = !busy, onClick = {
+                OutlinedButton(enabled = !busy, border = BorderStroke(1.dp, cs.outline), onClick = {
                     if (c.resolved) act("Couldn't reopen this comment") { Review.setResolved(r.doc, c.id, false) }
                     else { close(); resolveWithUndo(r.doc, c, nav) }
                 }) {
@@ -345,7 +346,8 @@ private fun ReplyField(value: String, onValueChange: (String) -> Unit, focused: 
         Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 56.dp)
             .then(
                 if (eink) Modifier.border(1.5.dp, cs.onSurface, MaterialTheme.shapes.extraLarge)
-                else Modifier.background(cs.surfaceContainerHigh, MaterialTheme.shapes.extraLarge),
+                // A tint of the text colour, so the pill shows on the sheet in light and dark alike.
+                else Modifier.background(cs.onSurface.copy(alpha = 0.07f), MaterialTheme.shapes.extraLarge),
             )
             .padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
