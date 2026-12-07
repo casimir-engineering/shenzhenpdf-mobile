@@ -1,28 +1,111 @@
 package com.intuition.shenzhenpdf
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.lifecycleScope
+import com.intuition.shenzhenpdf.core.AppGraph
+import com.intuition.shenzhenpdf.core.settings.CoreSettings
+import com.intuition.shenzhenpdf.docs.AppWorkspace
+import com.intuition.shenzhenpdf.ui.Shell
+import com.intuition.shenzhenpdf.ui.ShellState
+import com.intuition.shenzhenpdf.ui.ShenzhenPdfTheme
+import com.intuition.shenzhenpdf.ui.isDarkTheme
+import kotlinx.coroutines.launch
 
-/** Placeholder: the shell workstream replaces this with the real shell. */
 class MainActivity : ComponentActivity() {
+    private lateinit var state: ShellState
+
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            // Keep access across restarts, for writing back when the provider allows it.
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }.recoverCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            state.open(uri)
+        }
+    }
+
+    fun openPicker() {
+        picker.launch(arrayOf("application/pdf", "text/markdown", "text/x-markdown", "text/plain", "application/octet-stream"))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        state = ShellState(this, lifecycleScope, SnackbarHostState(), ::openPicker)
         setContent {
-            MaterialTheme {
-                Surface(Modifier.fillMaxSize()) {
-                    Box(contentAlignment = Alignment.Center) { Text("ShenzhenPDF") }
-                }
+            val theme by AppGraph.settings.flow(CoreSettings.theme).collectAsState("system")
+            val eink by AppGraph.settings.flow(CoreSettings.einkMode).collectAsState(false)
+            val dark = isDarkTheme(theme, eink)
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+                    navigationBarStyle = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+                )
+            }
+            ShenzhenPdfTheme(theme, eink) {
+                BackHandler { state.back() }
+                Shell(state)
             }
         }
+        lifecycleScope.launch {
+            (AppGraph.workspace as AppWorkspace).restore()
+            if (savedInstanceState == null) handleIntent(intent)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        lifecycleScope.launch {
+            (AppGraph.workspace as AppWorkspace).restore()
+            handleIntent(intent)
+        }
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        intent ?: return
+        when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data?.let { openUri(it) }
+            Intent.ACTION_SEND -> streamOf(intent)?.let { state.open(it) }
+            Intent.ACTION_SEND_MULTIPLE -> streamsOf(intent).forEach { state.open(it) }
+        }
+    }
+
+    private fun openUri(uri: Uri) {
+        when (uri.scheme) {
+            "content", "file" -> state.open(uri)
+            "szpdf", "shenzhenpdf" -> Links.handle(state, uri)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun streamOf(intent: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else intent.getParcelableExtra(Intent.EXTRA_STREAM)
+
+    @Suppress("DEPRECATION")
+    private fun streamsOf(intent: Intent): List<Uri> =
+        (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)).orEmpty()
+
+    /** Keyboard shortcuts (tablets with a keyboard, Chromebooks). */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && ::state.isInitialized && Shortcuts.handle(state, event)) return true
+        return super.dispatchKeyEvent(event)
     }
 }
