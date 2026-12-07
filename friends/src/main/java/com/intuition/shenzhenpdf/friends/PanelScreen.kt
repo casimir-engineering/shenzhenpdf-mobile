@@ -123,9 +123,11 @@ internal fun FriendsPageView(mode: String, arg: String = "", inPanel: Boolean = 
             .distinctUntilChanged()
             .collect { page.attachables(it) }
     }
-    DisposableEffect(page, inPanel) {
+    // On a phone the panel is a sheet over the document: close it so the opened file shows (the shell's 600 dp rule).
+    val sheet = inPanel && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    DisposableEffect(page, inPanel, sheet) {
         page.web.onResume()
-        page.bridge.onOpened = if (inPanel) null else ({ nav.back() })
+        page.bridge.onOpened = if (inPanel && !sheet) null else ({ nav.back() })
         onDispose { (page.web.parent as? ViewGroup)?.removeView(page.web) }
     }
     if (mode == PanelPage.PANEL && !inPanel) {
