@@ -1,0 +1,11 @@
+Vendored, pinned. Licences in licenses/. Fetched from npm 2026-12-08.
+
+markdown-it              14.1.0   markdown-it.min.js (bundles linkify-it, mdurl, uc.micro, entities, punycode.js)
+markdown-it-footnote     4.0.0    markdown-it-footnote.min.js
+markdown-it-task-lists   2.1.1    markdown-it-task-lists.min.js
+markdown-it-anchor       9.2.0    markdownItAnchor.umd.js
+markdown-it-texmath      1.0.0    texmath.js
+katex                    0.16.22  katex/ (woff2 fonts only)
+@highlightjs/cdn-assets  11.11.1  highlight.min.js (common languages), hljs-github*.min.css
+mermaid                  11.12.0  mermaid.min.js (loaded only when a document has a mermaid block)
+dompurify                3.2.6    purify.min.js
