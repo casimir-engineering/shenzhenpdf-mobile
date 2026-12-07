@@ -357,6 +357,8 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
                     val pg = d.loadPage(i)
                     val st = pg.toStructuredText()
                     try {
+                        val plain = st.asText().orEmpty().replace(ws, " ")
+                        if (!plain.contains(q, ignoreCase = true)) continue
                         val pt = PageText.of(st)
                         val hits = pt.find(q, false)
                         if (hits.size > left) return@use i to pt.rects(hits[left], hits[left] + q.length)
@@ -391,7 +393,8 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
             }
         }
         val screenY = if (topThird) l.viewH / 3 else gapPx
-        viewport.showPoint(page, r.centerX(), if (topThird) r.centerY() else r.top, screenY)
+        // Destinations often point at a heading's baseline: leave room for the line above it.
+        viewport.showPoint(page, r.centerX(), if (topThird) r.centerY() else max(0f, r.top - 28f), screenY)
         if (viewport.zoom <= 1.01f && !paged) viewport.scrollX = 0f.coerceAtMost(viewport.maxX())
     }
 
@@ -413,6 +416,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
         val byPage = HashMap<Int, MutableList<Int>>()
         var p = 0
         var chunk = 4
+        val t0 = android.os.SystemClock.uptimeMillis()
         while (p < n) {
             val end = min(n, p + chunk)
             val from = p
@@ -422,6 +426,9 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
                     val pg = d.loadPage(i)
                     val st = pg.toStructuredText()
                     try {
+                        // Plain text first (fast); character boxes only for pages that match.
+                        val plain = st.asText().orEmpty().replace(ws, " ")
+                        if (!plain.contains(q, ignoreCase = !matchCase)) continue
                         val pt = PageText.of(st)
                         val hs = pt.find(q, matchCase)
                         if (hs.isNotEmpty()) {
@@ -442,6 +449,8 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
                         results += SearchResult(ctx, s, e, page, heading)
                     }
                 }
+                if (results.size == hits.size && hits.size == found.sumOf { it.second.size })
+                    Log.d(TAG, "first search results after ${android.os.SystemClock.uptimeMillis() - t0} ms")
                 val snapshot = SearchState(hits.toList(), byPage.mapValues { it.value.toList() })
                 withContext(Dispatchers.Main.immediate) { search = snapshot }
                 emit(SearchProgress(results.toList(), false))
@@ -449,6 +458,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
             p = end
             chunk = min(16, chunk * 2)
         }
+        Log.d(TAG, "search done: ${results.size} matches in $n pages, ${android.os.SystemClock.uptimeMillis() - t0} ms")
         emit(SearchProgress(results.toList(), true))
     }
 
@@ -564,6 +574,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
 
     companion object {
         const val TAG = "PdfViewer"
+        private val ws = Regex("\\s+")
         /** Live viewers by tab id, for the side panels. */
         val live = ConcurrentHashMap<String, PdfViewer>()
 

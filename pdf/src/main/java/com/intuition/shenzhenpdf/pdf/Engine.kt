@@ -103,7 +103,18 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
         return info
     }
 
+    private var cacheGen = -1
+
+    /** Drops what was made from an earlier opening of the document (it was saved or reloaded since). */
+    private fun checkGen() {
+        if (cacheGen == session.openGeneration) return
+        cacheGen = session.openGeneration
+        infos.values.forEach { it.release() }; infos.clear()
+        texts.values.forEach { it.destroy() }; texts.clear()
+    }
+
     private fun infoOnThread(d: Document, page: Int): PageInfo {
+        checkGen()
         infos[page]?.let { it.retain(); return it }
         val p = d.loadPage(page)
         try {
@@ -138,6 +149,7 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
 
     /** Structured text of [page] (document thread only). */
     fun textOnThread(d: Document, page: Int): StructuredText {
+        checkGen()
         texts[page]?.let { return it }
         val p = d.loadPage(page)
         val st = try { p.toStructuredText() } finally { p.destroy() }
@@ -235,7 +247,14 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
 
     fun has(key: TileKey) = tiles[key] != null
 
+    private val createdAt = android.os.SystemClock.uptimeMillis()
+    private var firstShown = false
+
     private fun put(t: Tile) {
+        if (!firstShown) {
+            firstShown = true
+            android.util.Log.d("PdfViewer", "first page picture after ${android.os.SystemClock.uptimeMillis() - createdAt} ms")
+        }
         tiles.put(t.key, t)?.let { drop(it) }
         val list = byPage.getOrPut(t.key.page) { ArrayList() }
         list += t

@@ -60,10 +60,19 @@ class PdfSession internal constructor(val doc: OpenDoc) {
         true
     }
 
+    /**
+     * Bumped each time the document is (re)opened (after [save] or [reload]). Objects made from an earlier opening
+     * (pages, display lists, structured text) must be dropped; read it inside [use].
+     */
+    @Volatile
+    var openGeneration: Int = 0
+        private set
+
     private fun openOnThread(): Document {
         document?.let { return it }
         val d = openFile()
         document = d
+        openGeneration++
         needsPassword = d.needsPassword() && !(password?.let { d.authenticatePassword(it) } ?: false)
         if (!needsPassword) pageCount.value = d.countPages()
         return d
