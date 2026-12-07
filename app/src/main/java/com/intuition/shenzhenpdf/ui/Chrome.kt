@@ -2,6 +2,7 @@ package com.intuition.shenzhenpdf.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -93,6 +94,7 @@ fun TabStrip(state: ShellState, tabs: List<OpenDoc>, layout: PaneLayout) {
                                     else -> MaterialTheme.colorScheme.surfaceContainer
                                 },
                             )
+                            .then(if (eink && inFocused) Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(8.dp)) else Modifier)
                             .combinedClickable(onClick = { state.ws.show(doc) }, onLongClick = { menu = true })
                             .padding(start = 12.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
