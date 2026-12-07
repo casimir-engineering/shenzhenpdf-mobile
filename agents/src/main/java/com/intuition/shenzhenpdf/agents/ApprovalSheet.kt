@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Visibility
@@ -65,7 +66,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -81,6 +81,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import com.intuition.shenzhenpdf.core.feature.LocalNavigator
+import com.intuition.shenzhenpdf.core.ui.LocalEink
+import com.intuition.shenzhenpdf.core.ui.LocalSzPdf
 
 /** Drawn above every screen: the approval sheet when an app asks, plus snackbars. */
 @Composable
@@ -100,15 +102,11 @@ internal fun AgentsOverlay() {
     pending.firstOrNull()?.let { req -> key(req.id) { ApprovalSheet(req) } }
 }
 
-internal val isEink: Boolean @Composable get() = MaterialTheme.colorScheme.primary == Color.Black
+internal val isEink: Boolean @Composable get() = LocalEink.current
 
 /** DESIGN.md `caution`: the "can change documents" colour. */
 internal val cautionColor: Color
-    @Composable get() = when {
-        isEink -> Color.Black
-        MaterialTheme.colorScheme.surface.luminance() < 0.5f -> Color(0xFFF5B83D)
-        else -> Color(0xFFA15C00)
-    }
+    @Composable get() = LocalSzPdf.current.caution
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -135,7 +133,7 @@ internal fun needsScreenLock(context: Context, write: Boolean, openOnly: Boolean
     (write || !openOnly) && context.getSystemService(KeyguardManager::class.java).isDeviceSecure
 
 internal fun scopeLabel(openOnly: Boolean): String =
-    if (openOnly) "Only documents you have open" else "All your documents"
+    if (openOnly) "Documents open in ShenzhenPDF" else "All your documents"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,7 +151,7 @@ private fun ApprovalSheet(req: ApprovalRequest) {
             BackHandler { deny() }
             Surface(
                 Modifier.width(480.dp).then(if (eink) Modifier.border(2.dp, Color.Black, MaterialTheme.shapes.extraLarge) else Modifier),
-                shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.extraLarge, color = LocalSzPdf.current.dialog,
                 tonalElevation = 0.dp, shadowElevation = 0.dp,
             ) { SheetContent(req, shown = true, onDeny = deny) }
         }
@@ -165,7 +163,7 @@ private fun ApprovalSheet(req: ApprovalRequest) {
             sheetGesturesEnabled = false,
             dragHandle = null,
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = LocalSzPdf.current.dialog,
             tonalElevation = 0.dp,
             modifier = if (eink) Modifier.border(2.dp, Color.Black, MaterialTheme.shapes.extraLarge) else Modifier,
         ) {
@@ -190,6 +188,7 @@ private fun SheetContent(req: ApprovalRequest, shown: Boolean, onDeny: () -> Uni
     var openOnly by remember { mutableStateOf(false) }
     var untilRemoved by remember { mutableStateOf(false) }
     val lock = needsScreenLock(ctx, write, openOnly)
+    val friendsHere = remember { com.intuition.shenzhenpdf.core.AppGraph.features.docActions().any { it.id == "friends.send" } }
     val cs = MaterialTheme.colorScheme
 
     Column(
@@ -228,29 +227,30 @@ private fun SheetContent(req: ApprovalRequest, shown: Boolean, onDeny: () -> Uni
             modifier = if (isEink) Modifier.border(1.dp, Color.Black, MaterialTheme.shapes.large) else Modifier) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 PermissionRow(Icons.Outlined.Visibility, cs.onSurfaceVariant, "Read documents", scopeLabel(openOnly))
-                if (write) PermissionRow(Icons.Outlined.Edit, cautionColor, "Change documents", "Add comments, drawings and form answers; make versions")
+                if (write) PermissionRow(Icons.Outlined.Edit, cautionColor, "Change documents", "Add comments, drawings and form entries, save versions")
+                if (write && friendsHere) PermissionRow(Icons.AutoMirrored.Outlined.Send, LocalSzPdf.current.friends, "Send documents to friends", "You pick who gets each one")
             }
         }
         if (req.askedWrite) {
             Spacer(Modifier.height(16.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(!write, { write = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("See only") }
-                SegmentedButton(write, { write = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("See and change") }
+                SegmentedButton(!write, { write = false }, SegmentedButtonDefaults.itemShape(0, 2), colors = segColors()) { Text("Read only") }
+                SegmentedButton(write, { write = true }, SegmentedButtonDefaults.itemShape(1, 2), colors = segColors()) { Text("Read and change") }
             }
         }
         Spacer(Modifier.height(16.dp))
         Text("Which documents", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(!openOnly, { openOnly = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("All") }
-            SegmentedButton(openOnly, { openOnly = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Only ones I open") }
+            SegmentedButton(!openOnly, { openOnly = false }, SegmentedButtonDefaults.itemShape(0, 2), colors = segColors()) { Text("All") }
+            SegmentedButton(openOnly, { openOnly = true }, SegmentedButtonDefaults.itemShape(1, 2), colors = segColors()) { Text("Ones I have open") }
         }
         Spacer(Modifier.height(16.dp))
         Text("How long", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(!untilRemoved, { untilRemoved = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("This time") }
-            SegmentedButton(untilRemoved, { untilRemoved = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Until I remove it") }
+            SegmentedButton(!untilRemoved, { untilRemoved = false }, SegmentedButtonDefaults.itemShape(0, 2), colors = segColors()) { Text("This time") }
+            SegmentedButton(untilRemoved, { untilRemoved = true }, SegmentedButtonDefaults.itemShape(1, 2), colors = segColors()) { Text("Until I remove it") }
         }
         Spacer(Modifier.height(8.dp))
         Text("You can remove it any time in Settings › AI access.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -272,6 +272,14 @@ private fun SheetContent(req: ApprovalRequest, shown: Boolean, onDeny: () -> Uni
         }
     }
 }
+
+/** E-ink: the chosen segment inverted (black fill, white text). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun segColors() = if (isEink) SegmentedButtonDefaults.colors(
+    activeContainerColor = Color.Black, activeContentColor = Color.White, activeBorderColor = Color.Black,
+    inactiveBorderColor = Color.Black,
+) else SegmentedButtonDefaults.colors()
 
 /** Allow stays inactive for 1 s after the sheet is fully shown; a fill shows the second passing. */
 @Composable

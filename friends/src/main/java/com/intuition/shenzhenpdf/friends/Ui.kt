@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -55,6 +57,7 @@ import coil3.svg.SvgDecoder
 import com.intuition.shenzhenpdf.core.feature.Navigator
 import com.intuition.shenzhenpdf.core.AppGraph
 import com.intuition.shenzhenpdf.core.doc.OpenDoc
+import com.intuition.shenzhenpdf.core.ui.LocalSzPdf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -100,20 +103,32 @@ internal fun SendSheet(doc: OpenDoc, nav: Navigator, otherApps: () -> Unit, onDo
     val ready by FriendsHost.ready.collectAsState()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val who = people.filter { it.takesFiles }
-    ModalBottomSheet(onDismissRequest = onDone, sheetState = state) {
+    ModalBottomSheet(
+        onDismissRequest = onDone, sheetState = state,
+        containerColor = LocalSzPdf.current.dialog, tonalElevation = 0.dp,
+    ) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
             Text(
-                "Send ${doc.ref.name}",
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                "Send \u201c${doc.ref.name}\u201d",
+                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+            )
+            Text(
+                "Friends and your devices",
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
             )
             if (who.isEmpty()) {
-                Text(
-                    if (ready) "Add friends in Friends to send them documents." else "Starting Friends…",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                )
-            } else LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Text(
+                        if (ready) "Add friends to send them documents." else "Starting Friends…",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (ready) TextButton(onClick = { onDone(); nav.openPanel("friends") }, contentPadding = PaddingValues(0.dp)) {
+                        Text("Open Friends", color = jade())
+                    }
+                }
+            } else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(who, key = { it.id }) { p ->
                     Column(
                         Modifier.width(80.dp).clip(MaterialTheme.shapes.medium).clickable {
@@ -144,7 +159,7 @@ internal fun SendSheet(doc: OpenDoc, nav: Navigator, otherApps: () -> Unit, onDo
                     ) {
                         Avatar(p.avatar, 64.dp, ring = p.reachable)
                         Spacer(Modifier.height(4.dp))
-                        Text(p.name, style = MaterialTheme.typography.labelMedium,
+                        Text(if (p.you) "Your devices" else p.name, style = MaterialTheme.typography.labelMedium,
                             maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -153,6 +168,7 @@ internal fun SendSheet(doc: OpenDoc, nav: Navigator, otherApps: () -> Unit, onDo
             ListItem(
                 headlineContent = { Text("Other apps") },
                 leadingContent = { Icon(Icons.Rounded.Share, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable { onDone(); otherApps() },
             )
         }

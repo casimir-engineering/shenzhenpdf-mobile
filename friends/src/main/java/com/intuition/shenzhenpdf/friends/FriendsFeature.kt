@@ -59,8 +59,9 @@ object FriendsFeature : Feature {
             id = "friends",
             title = "Friends",
             icon = Icons.Rounded.People,
-            order = Order.LATE,
+            order = Order.LATE + 100,
             available = { true },
+            footer = true,
             badge = { _ ->
                 val badge by FriendsHost.badge.collectAsState()
                 badge?.optInt("count")?.takeIf { it > 0 }
@@ -89,6 +90,7 @@ object FriendsFeature : Feature {
             override val icon = Icons.Rounded.Send
             override val order = Order.EARLY
             override val prominent = true
+            override val accent = true
             override fun run(context: ActionContext, doc: OpenDoc) {
                 sending.value = doc
             }

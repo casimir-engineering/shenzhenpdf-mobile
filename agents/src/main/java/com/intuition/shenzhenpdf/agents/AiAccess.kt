@@ -113,7 +113,7 @@ object AiAccess {
     }
 
     fun announceAllowed(name: String, write: Boolean) {
-        Approvals.messages.tryEmit("$name can now ${if (write) "see and change" else "see"} your documents" to true)
+        Approvals.messages.tryEmit("$name can now ${if (write) "read and change" else "read"} your documents" to true)
     }
 
     // Same Wi-Fi turns itself off when the phone leaves that network.
@@ -175,13 +175,9 @@ object Notifications {
         val openPi = open?.let { PendingIntent.getActivity(ctx, 2, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
         val stopPi = PendingIntent.getBroadcast(ctx, 3, Intent(ctx, StopReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
         val title = when {
-            connected.isEmpty() -> "AI apps can reach your documents"
-            else -> {
-                val first = connected.first()
-                val who = if (connected.size == 1) first.name else "${first.name} and ${connected.size - 1} more"
-                val canChange = connected.any { it.write }
-                "$who can ${if (canChange) "see and change" else "see"} your documents"
-            }
+            connected.isEmpty() -> "AI apps can ask to use your documents"
+            connected.size == 1 -> "${connected.first().name} is using your documents"
+            else -> "${connected.first().name} and ${connected.size - 1} more are using your documents"
         }
         return NotificationCompat.Builder(ctx, SERVICE)
             .setSmallIcon(R.drawable.ic_ai_access)
@@ -190,7 +186,7 @@ object Notifications {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(openPi)
-            .addAction(0, if (connected.isEmpty()) "Turn off" else "Stop", stopPi)
+            .addAction(0, if (connected.isEmpty()) "Turn off" else "Disconnect", stopPi)
             .build()
     }
 }

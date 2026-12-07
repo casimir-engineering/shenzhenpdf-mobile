@@ -19,7 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.intuition.shenzhenpdf.core.AppGraph
@@ -52,7 +53,7 @@ internal class PanelPage private constructor(context: Context, val mode: String)
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
             override fun onPageFinished(view: WebView, url: String) {
                 loaded = true
-                theme(context)
+                applyTheme()
                 queue.forEach { web.evaluateJavascript(it, null) }
                 queue.clear()
             }
@@ -67,9 +68,22 @@ internal class PanelPage private constructor(context: Context, val mode: String)
     /** The documents `#` offers in a conversation: open tabs (the front one first, marked Current), then recents. */
     fun attachables(json: String) = js("window.szfHost&&window.szfHost.attachables($json)")
 
-    fun theme(context: Context) {
-        val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        js("window.szfHost&&window.szfHost.theme($dark)")
+    /** The app's theme (it may differ from the system's), and the colour of what the panel sits on. */
+    private var dark = false
+    private var background = "#f7f9f9"
+
+    fun theme(dark: Boolean, background: String) {
+        this.dark = dark; this.background = background
+        if (loaded) applyTheme()
+    }
+
+    private fun applyTheme() {
+        web.evaluateJavascript(
+            "window.szfHost&&window.szfHost.theme($dark);" +
+                "document.documentElement.style.setProperty('--surface','$background');" +
+                "document.documentElement.style.setProperty('--bench','$background')",
+            null,
+        )
     }
 
     fun open(conversationId: String?) =
@@ -110,8 +124,17 @@ internal fun FriendsPageView(mode: String, arg: String = "", inPanel: Boolean = 
     val activity = LocalContext.current.activity()
     val nav = LocalNavigator.current
     val page = PanelPage.get(activity, mode)
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    // What the panel sits on: the tablet's left pane, the phone's panel sheet, or a screen of its own.
+    val bg = when {
+        !inPanel -> cs.background
+        wide -> cs.surfaceContainer
+        else -> cs.surfaceContainerLow
+    }
+    val isDark = cs.surface.luminance() < 0.5f
+    LaunchedEffect(page, isDark, bg) { page.theme(isDark, "#%06X".format(bg.toArgb() and 0xFFFFFF)) }
     LaunchedEffect(page, arg) {
-        page.theme(activity)
         when {
             arg == "shared" -> page.lookForShares()
             arg.startsWith("open:") -> page.open(arg.removePrefix("open:").ifEmpty { null })
@@ -138,7 +161,7 @@ internal fun FriendsPageView(mode: String, arg: String = "", inPanel: Boolean = 
         }
     }
     val padding = if (inPanel) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding().imePadding()
-    Box(Modifier.fillMaxSize().background(if (dark(activity)) ComposeColor(0xFF192226) else ComposeColor(0xFFF7F9F9))) {
+    Box(Modifier.fillMaxSize().background(bg)) {
         AndroidView(
             factory = { (page.web.parent as? ViewGroup)?.removeView(page.web); page.web },
             modifier = padding,
@@ -170,8 +193,6 @@ private fun opened(at: Long, now: Long): String =
     "Opened " + android.text.format.DateUtils.getRelativeTimeSpanString(at, now, android.text.format.DateUtils.MINUTE_IN_MILLIS)
         .toString().replaceFirstChar { it.lowercase() }
 
-private fun dark(context: Context) =
-    (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
 /** The activity behind a Compose context: a bottom sheet or dialog wraps it in a ContextThemeWrapper. */
 internal tailrec fun android.content.Context.activity(): Activity = when (this) {

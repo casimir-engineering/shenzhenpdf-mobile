@@ -1,5 +1,8 @@
 package com.intuition.shenzhenpdf.agents
 
+import com.intuition.shenzhenpdf.core.ui.LocalSzPdf
+import com.intuition.shenzhenpdf.core.ui.SzPdfTextStyles
+
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -83,13 +86,13 @@ private fun relative(t: Long): String =
     else "used " + DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().lowercase()
 
 private fun meta(g: Grant): String =
-    listOf(if (g.write) "See and change" else "See only", scopeLabel(g.openOnly), relative(g.lastUse)).joinToString(" · ")
+    listOf(if (g.write) "Read and change" else "Read only", scopeLabel(g.openOnly), relative(g.lastUse)).joinToString(" · ")
 
-private fun howLabel(g: Grant): String = when (g.via) {
+private fun howLabel(ctx: android.content.Context, g: Grant): String = when (g.via) {
     Via.USB -> "From a computer connected by USB"
     Via.WIFI -> "From a device on this Wi-Fi"
     Via.REMOTE -> "From the internet" + (g.verifiedHost?.let { ", through $it" } ?: "")
-    Via.DEVICE -> "App on this phone" + (g.packageName?.let { " ($it)" } ?: "")
+    Via.DEVICE -> "From an app on this phone" + (g.packageName?.let { ": " + ctx.appLabel(it) } ?: "")
 }
 
 /** What a tool call did, in the phone owner's words. */
@@ -157,7 +160,7 @@ private fun Overview(grants: List<Grant>, onOpen: (String) -> Unit) {
                     modifier = Modifier.clickable { onOpen(g.id) },
                     leadingContent = { Avatar() },
                     headlineContent = { Text(g.name) },
-                    supportingContent = { Text(meta(g)) },
+                    supportingContent = { Text(meta(g), style = SzPdfTextStyles.meta) },
                 )
             }
         }
@@ -248,7 +251,8 @@ private fun LinkDialog(c: Connector, onDone: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Link for ${if (c.label == "Other") "another AI app" else c.label}") },
+        containerColor = LocalSzPdf.current.dialog,
+        title = { Text("Link for ${if (c.label == "Other") "another AI app" else c.label}", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
                 SelectionContainer { Text(url, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium) }
@@ -283,7 +287,7 @@ private fun GrantPage(g: Grant, onClose: () -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(g.name, style = MaterialTheme.typography.titleLarge)
-                    Text(howLabel(g), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(howLabel(ctx, g), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         (if (g.expires != 0L) "Until " + DateUtils.formatDateTime(ctx, g.expires, DateUtils.FORMAT_SHOW_TIME) + " · " else "") +
                             relative(g.lastUse).replaceFirstChar { it.uppercase() },
@@ -295,13 +299,13 @@ private fun GrantPage(g: Grant, onClose: () -> Unit) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    SegmentedButton(!g.write, { change(false, g.openOnly) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("See only") }
-                    SegmentedButton(g.write, { change(true, g.openOnly) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("See and change") }
+                    SegmentedButton(!g.write, { change(false, g.openOnly) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Read only") }
+                    SegmentedButton(g.write, { change(true, g.openOnly) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Read and change") }
                 }
                 Spacer(Modifier.height(8.dp))
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(!g.openOnly, { change(g.write, false) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("All documents") }
-                    SegmentedButton(g.openOnly, { change(g.write, true) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Only ones I open") }
+                    SegmentedButton(g.openOnly, { change(g.write, true) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Ones I have open") }
                 }
             }
         }
@@ -309,7 +313,7 @@ private fun GrantPage(g: Grant, onClose: () -> Unit) {
             Button(
                 onClick = { AiAccess.revoke(g); onClose() },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(48.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp).height(40.dp),
             ) { Text("Remove access") }
         }
         item { SectionTitle("Activity") }
