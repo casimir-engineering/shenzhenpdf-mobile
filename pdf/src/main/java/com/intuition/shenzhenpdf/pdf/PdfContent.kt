@@ -718,8 +718,8 @@ private fun SelectionMenu(v: PdfViewer, s: Sel) {
             .onSizeChanged { menu = it }
             .widthIn(max = 560.dp),
         shape = RoundedCornerShape(10.dp),
-        shadowElevation = 6.dp,
-        tonalElevation = 2.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shadowElevation = 8.dp,
     ) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
             TextButton(onClick = {
