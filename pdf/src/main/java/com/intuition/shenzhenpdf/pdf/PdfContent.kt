@@ -129,27 +129,13 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
+/** The pages. Loading, errors and the password prompt are drawn by the app around this. */
 @Composable
 internal fun PdfContent(v: PdfViewer, modifier: Modifier) {
     val st by v.state.collectAsState()
     val bg = if (v.night) Color(0xFF1B1B1B) else MaterialTheme.colorScheme.surfaceContainerHigh
     Box(modifier.fillMaxSize().background(bg)) {
-        when (val s = st) {
-            ViewerState.Loading -> {
-                var show by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { delay(400); show = true }
-                if (show) CircularProgressIndicator(Modifier.align(Alignment.Center))
-            }
-            is ViewerState.Failed ->
-                if (s.needsPassword) PasswordPrompt(v, Modifier.align(Alignment.Center))
-                else Text(
-                    s.message,
-                    Modifier.align(Alignment.Center).padding(32.dp),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            ViewerState.Ready -> DocumentView(v)
-        }
+        if (st == ViewerState.Ready) DocumentView(v)
     }
 }
 
@@ -847,49 +833,3 @@ private fun ScrollChrome(v: PdfViewer, ctl: Controller) {
     }
 }
 
-// ------------------------------------------------------------------------------------------------ password
-
-@Composable
-private fun PasswordPrompt(v: PdfViewer, modifier: Modifier) {
-    var pw by remember { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    fun submit() {
-        if (pw.isEmpty() || busy) return
-        busy = true
-        scope.launch {
-            val ok = runCatching { v.unlock(pw) }.getOrDefault(false)
-            busy = false
-            wrong = !ok
-        }
-    }
-    Column(
-        modifier.padding(24.dp).widthIn(max = 360.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(Icons.Outlined.Lock, contentDescription = null, Modifier.size(40.dp))
-        Text("Password needed", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Enter the password for ${v.doc.ref.name} to open it.",
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-        )
-        OutlinedTextField(
-            value = pw,
-            onValueChange = { pw = it; wrong = false },
-            label = { Text("Password") },
-            singleLine = true,
-            isError = wrong,
-            supportingText = if (wrong) ({ Text("That password is not right. Try again.") }) else null,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(onClick = { submit() }, enabled = pw.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Open")
-        }
-    }
-}

@@ -61,7 +61,15 @@ import kotlin.math.max
 @Composable
 internal fun OutlinePanel(v: PdfViewer) {
     val entries by v.entries.collectAsState()
-    if (entries.isEmpty()) return
+    if (entries.isEmpty()) {
+        if (v.outlineLoaded) Text(
+            "This document has no chapters or headings.",
+            Modifier.padding(24.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
     val current by remember(v) {
         derivedStateOf {
             val a = v.viewport.anchor()

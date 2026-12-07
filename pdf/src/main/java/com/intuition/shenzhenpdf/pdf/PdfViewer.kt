@@ -81,6 +81,9 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
     private val _pageCount = MutableStateFlow<Int?>(null)
     override val pageCount: StateFlow<Int?> = _pageCount
 
+    @Volatile
+    var outlineLoaded = false
+
     /** Outline with pages, for the panel and heading paths. */
     val entries = MutableStateFlow<List<OEntry>>(emptyList())
 
@@ -173,9 +176,10 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
         widths = FloatArray(n) { w0 }
         heights = FloatArray(n) { h0 }
         _pageCount.value = n
+        // The outline first: the app decides whether to offer the Outline panel when the document is ready.
+        runCatching { loadOutline() }
         relayout(null)
         _state.value = ViewerState.Ready
-        scope.launch { loadOutline() }
         scope.launch { refreshSizes() }
     }
 
@@ -227,6 +231,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
             out
         }
         entries.value = list
+        outlineLoaded = true
         _outline.value = list.map { e ->
             val hh = heights.getOrElse(e.page.coerceAtLeast(0)) { 1f }
             OutlineItem(e.title, e.level, DocTarget.Page(max(0, e.page), (e.y / hh).coerceIn(0f, 1f)), e.page.takeIf { it >= 0 })
@@ -352,8 +357,9 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
                     val pg = d.loadPage(i)
                     val st = pg.toStructuredText()
                     try {
-                        val hits = TextOps.search(st, q, false)
-                        if (hits.size > left) return@use i to TextOps.rects(hits[left], 0f, 0f)
+                        val pt = PageText.of(st)
+                        val hits = pt.find(q, false)
+                        if (hits.size > left) return@use i to pt.rects(hits[left], hits[left] + q.length)
                         left -= hits.size
                     } finally { st.destroy(); pg.destroy() }
                 }
@@ -416,10 +422,10 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
                     val pg = d.loadPage(i)
                     val st = pg.toStructuredText()
                     try {
-                        val hs = TextOps.search(st, q, matchCase)
+                        val pt = PageText.of(st)
+                        val hs = pt.find(q, matchCase)
                         if (hs.isNotEmpty()) {
-                            val rects = hs.map { TextOps.rects(it, 0f, 0f) }
-                            out += Triple(i, rects, TextOps.contexts(st.asText(), q, matchCase, hs.size))
+                            out += Triple(i, hs.map { pt.rects(it, it + q.length) }, hs.map { pt.context(it, it + q.length) })
                         }
                     } finally { st.destroy(); pg.destroy() }
                 }
