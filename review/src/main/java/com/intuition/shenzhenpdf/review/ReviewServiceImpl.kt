@@ -42,6 +42,10 @@ internal class DocComments(val key: String) {
     val mutex = Mutex()
     val hidden = MutableStateFlow<Set<String>>(emptySet())
     var all: List<Comment> = emptyList()
+    /** Markdown: the words around each comment's quote, by comment id. */
+    @Volatile var contexts: Map<String, Pair<String, String>> = emptyMap()
+    /** The Comments panel's filter: true = All (resolved pins show, grey, on the page too). */
+    val showAll = MutableStateFlow(false)
     var allPdf: List<PdfItem> = emptyList()
     var observers: List<FileObserver> = emptyList()
     val jobs = ArrayList<Job>()
@@ -64,6 +68,26 @@ object Review : ReviewService {
     internal val composing = MutableStateFlow<ComposeRequest?>(null)
 
     internal class ComposeRequest(val doc: OpenDoc, val anchor: DocSelection)
+
+    /** The thread sheet: which comment, and whether to start in the Reply field. Drawn by [ThreadSheetHost]. */
+    internal val thread = MutableStateFlow<ThreadRequest?>(null)
+
+    internal class ThreadRequest(val doc: OpenDoc, val commentId: String, val reply: Boolean = false)
+
+    /** The pin to pulse once after going to its comment: (comment id, a count so the same one can pulse again). */
+    internal val pulse = MutableStateFlow<Pair<String, Int>?>(null)
+
+    /** The New version dialog, for this document. */
+    internal val versionAsk = MutableStateFlow<OpenDoc?>(null)
+
+    /** Comments typed and left with Back, per document and selection, until the document closes. */
+    internal val drafts = ConcurrentHashMap<String, String>()
+
+    internal fun draftKey(doc: OpenDoc, anchor: DocSelection) =
+        doc.ref.key + "\u0000" + (anchor.page ?: -1) + "\u0000" + (anchor.line ?: -1) + "\u0000" + anchor.text
+
+    /** Last-used highlighter colour (ARGB), one of the four highlighter colours; the selection menu shows its dot. */
+    val highlightColor = com.intuition.shenzhenpdf.core.settings.Setting.int("review.highlightColor", 0xFFFFD43B.toInt())
 
     // ---- names ----
 
@@ -101,6 +125,7 @@ object Review : ReviewService {
             ws.tabs.collect { tabs ->
                 if (tabs.isNotEmpty() && tabs.none { it.ref.key == s.key }) {
                     states.remove(s.key)
+                    drafts.keys.removeAll { it.startsWith(s.key + "\u0000") }
                     s.observers.forEach { it.stopWatching() }
                     s.jobs.forEach { it.cancel() }
                 }
@@ -172,6 +197,7 @@ object Review : ReviewService {
         val st = readMd(s.doc)
         val order = MdCommentsFormat.sorted(st.comments)
         s.all = order.map { c -> toComment(c, st.ids[st.comments.indexOf(c)]) }
+        s.contexts = order.associate { c -> st.ids[st.comments.indexOf(c)] to (c.contextBefore to c.contextAfter) }
         s.allPdf = emptyList()
         if (AppGraph.isDebugBuild) Log.d(TAG, "comments ${s.key}: " + s.all.joinToString { "${it.id}${if (it.placed) "" else "(unplaced)"}" })
         s.publish()
@@ -310,7 +336,8 @@ object Review : ReviewService {
         val page = anchor.page ?: return
         if (anchor.quads.isEmpty()) return
         val by = authorName()
-        changePdf(doc, page) { pdf -> PdfComments.addHighlight(pdf, page, anchor.quads, null, by) }
+        val argb = AppGraph.settings.get(highlightColor)
+        changePdf(doc, page) { pdf -> PdfComments.addHighlight(pdf, page, anchor.quads, null, by, argb) }
     }
 
     override suspend fun reply(doc: OpenDoc, commentId: String, text: String, author: String?): Comment {
@@ -340,6 +367,25 @@ object Review : ReviewService {
             return
         }
         changeMd(doc, commentId) { st, i -> st.comments.removeAt(i) }
+    }
+
+    /** Changes a comment's text; returns it (a PDF comment's id follows its text). */
+    internal suspend fun edit(doc: OpenDoc, commentId: String, text: String): Comment {
+        val body = text.trim()
+        require(body.isNotEmpty()) { "A comment needs text." }
+        if (doc.ref.kind == DocKind.PDF) {
+            var objNum = 0
+            changePdf(doc, null) { pdf ->
+                val item = PdfComments.load(pdf).firstOrNull { it.id == commentId && it.inReplyTo < 0 }
+                    ?: error("This comment is no longer there.")
+                objNum = item.objNum
+                PdfComments.setText(pdf, item, body)
+            }
+            val s = state(doc)
+            val id = s.allPdf.firstOrNull { it.objNum == objNum && it.inReplyTo < 0 }?.id
+            return s.all.firstOrNull { it.id == id } ?: error("This comment is no longer there.")
+        }
+        return changeMd(doc, commentId) { st, i -> st.comments[i].text = body }
     }
 
     /** Hides the comment at once and deletes it a few seconds later unless [undo] is called first. */

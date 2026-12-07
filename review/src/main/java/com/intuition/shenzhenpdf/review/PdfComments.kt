@@ -40,6 +40,8 @@ class PdfItem(
 
 object PdfComments {
     private val yellow = floatArrayOf(1.0f, 0.86f, 0.08f)
+    /** DESIGN.md `commentPin` (#F5B83D). */
+    private val commentAmber = floatArrayOf(0.961f, 0.722f, 0.239f)
 
     private class Raw(
         val page: Int, val annot: PDFAnnotation, val obj: PDFObject, val type: String, val author: String,
@@ -247,20 +249,38 @@ object PdfComments {
         java.text.SimpleDateFormat("'D:'yyyyMMddHHmmss'Z'", java.util.Locale.US)
             .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(now())
 
-    /** A highlight over [quads] (page points), with [text] as its note when given. */
-    fun addHighlight(pdf: PDFDocument, page: Int, quads: List<RectF>, text: String?, author: String) {
+    /**
+     * A highlight over [quads] (page points), with [text] as its note when given. A comment's words are tinted the
+     * comment amber; a plain highlight takes the highlighter colour [argb] at 45 %.
+     */
+    fun addHighlight(pdf: PDFDocument, page: Int, quads: List<RectF>, text: String?, author: String, argb: Int? = null) {
         val p = pdf.loadPage(page) as PDFPage
         try {
             val a = p.createAnnotation(PDFAnnotation.TYPE_HIGHLIGHT)
             a.setQuadPoints(quads.filter { it.width() > 0 && it.height() > 0 }
                 .map { Quad(it.left, it.top, it.right, it.top, it.left, it.bottom, it.right, it.bottom) }.toTypedArray())
-            a.setColor(yellow)
-            a.setOpacity(0.35f)
+            if (text.isNullOrEmpty() && argb != null) {
+                a.setColor(floatArrayOf(((argb shr 16) and 0xFF) / 255f, ((argb shr 8) and 0xFF) / 255f, (argb and 0xFF) / 255f))
+                a.setOpacity(0.45f)
+            } else {
+                a.setColor(commentAmber)
+                a.setOpacity(0.38f)
+            }
             if (!text.isNullOrEmpty()) a.setContents(text)
             if (author.isNotEmpty()) a.setAuthor(author)
             val d = now(); a.setCreationDate(d); a.setModificationDate(d)
             a.update()
         } finally { p.destroy() }
+    }
+
+    /** Changes a comment's text (its popup's too, as Acrobat keeps both). */
+    fun setText(pdf: PDFDocument, item: PdfItem, text: String) = onComment(pdf, item) { page, obj ->
+        val annot = page.annotations?.firstOrNull { num(it.getObject()) == item.objNum }
+        if (annot != null) { annot.setContents(text); annot.setModificationDate(now()); annot.update() }
+        else obj.put("Contents", text)
+        val popup = obj.get("Popup")
+        if (!popup.isNull && !popup.get("Contents").isNull) popup.put("Contents", text)
+        page.update()
     }
 
     /** A note at the top left of [page], as `szpdf comment add --page`. */
