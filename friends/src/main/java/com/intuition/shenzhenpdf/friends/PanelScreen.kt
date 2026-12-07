@@ -1,0 +1,172 @@
+package com.intuition.shenzhenpdf.friends
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color
+import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import com.intuition.shenzhenpdf.core.AppGraph
+import com.intuition.shenzhenpdf.core.doc.OpenDoc
+import com.intuition.shenzhenpdf.core.doc.RecentDoc
+import com.intuition.shenzhenpdf.core.feature.LocalNavigator
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The page that shows Shenzhen 3D's Friends panel (assets/friends-panel, built by friends-core/update-friends.sh): one
+ * WebView per mode, kept for the activity's life so the panel stays where the person left it.
+ */
+internal class PanelPage private constructor(context: Context, val mode: String) {
+    @SuppressLint("SetJavaScriptEnabled")
+    val web = WebView(context)
+    val bridge = PanelBridge(web, "panel-$mode-${System.identityHashCode(web)}")
+    private var loaded = false
+    private val queue = ArrayList<String>()
+
+    init {
+        web.setBackgroundColor(Color.TRANSPARENT)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.allowFileAccess = true
+        web.addJavascriptInterface(bridge, "SZFriendsAndroid")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+            override fun onPageFinished(view: WebView, url: String) {
+                loaded = true
+                theme(context)
+                queue.forEach { web.evaluateJavascript(it, null) }
+                queue.clear()
+            }
+        }
+        web.loadUrl("file:///android_asset/friends-panel/index.html" + if (mode == SETTINGS) "#settings" else "")
+    }
+
+    fun js(script: String) {
+        if (loaded) web.evaluateJavascript(script, null) else queue += script
+    }
+
+    /** The documents `#` offers in a conversation: open tabs (the front one first, marked Current), then recents. */
+    fun attachables(json: String) = js("window.szfHost&&window.szfHost.attachables($json)")
+
+    fun theme(context: Context) {
+        val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        js("window.szfHost&&window.szfHost.theme($dark)")
+    }
+
+    fun open(conversationId: String?) =
+        js("window.szfHost&&window.szfHost.open(${conversationId?.let { JSONObject.quote(it) } ?: "null"})")
+
+    /** Holds files for the friend chosen next ("Send 2 files to…"). */
+    fun send(files: JSONArray) = js("window.szfHost&&window.szfHost.send($files)")
+
+    /** Files shared from another app may be waiting: the page looks again. */
+    fun lookForShares() = js("document.dispatchEvent(new Event('visibilitychange'))")
+
+    companion object {
+        const val PANEL = "panel"
+        const val SETTINGS = "settings"
+        private val pages = HashMap<Pair<Int, String>, PanelPage>()
+
+        fun get(activity: Activity, mode: String): PanelPage =
+            pages.getOrPut(System.identityHashCode(activity) to mode) { PanelPage(activity, mode) }
+
+        /** The panel page of [activity] if it was made already. */
+        fun existing(activity: Activity, mode: String = PANEL): PanelPage? = pages[System.identityHashCode(activity) to mode]
+
+        fun destroy(activity: Activity) {
+            val key = System.identityHashCode(activity)
+            for (k in pages.keys.filter { it.first == key }) {
+                pages.remove(k)?.let { FriendsHost.forget(it.bridge.label); it.web.destroy() }
+            }
+        }
+    }
+}
+
+/**
+ * [mode] PANEL or SETTINGS. [inPanel]: drawn as a side panel beside the document (no system bar padding, Back left
+ * to the app); otherwise full screen.
+ */
+@Composable
+internal fun FriendsPageView(mode: String, arg: String = "", inPanel: Boolean = false) {
+    val activity = LocalContext.current as Activity
+    val nav = LocalNavigator.current
+    val page = PanelPage.get(activity, mode)
+    LaunchedEffect(page, arg) {
+        page.theme(activity)
+        when {
+            arg == "shared" -> page.lookForShares()
+            arg.startsWith("open:") -> page.open(arg.removePrefix("open:").ifEmpty { null })
+        }
+    }
+    LaunchedEffect(page) {
+        val ws = AppGraph.workspace
+        combine(ws.tabs, ws.active, ws.recents) { tabs, active, recents -> attachablesJson(tabs, active, recents) }
+            .distinctUntilChanged()
+            .collect { page.attachables(it) }
+    }
+    DisposableEffect(page, inPanel) {
+        page.web.onResume()
+        page.bridge.onOpened = if (inPanel) null else ({ nav.back() })
+        onDispose { (page.web.parent as? ViewGroup)?.removeView(page.web) }
+    }
+    if (mode == PanelPage.PANEL && !inPanel) {
+        BackHandler {
+            page.web.evaluateJavascript("window.szfHost?window.szfHost.back():'close'") { result ->
+                if (result?.trim('"') != "pop") nav.back()
+            }
+        }
+    }
+    val padding = if (inPanel) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding().imePadding()
+    Box(Modifier.fillMaxSize().background(if (dark(activity)) ComposeColor(0xFF192226) else ComposeColor(0xFFF7F9F9))) {
+        AndroidView(
+            factory = { (page.web.parent as? ViewGroup)?.removeView(page.web); page.web },
+            modifier = padding,
+        )
+    }
+}
+
+private fun attachablesJson(tabs: List<OpenDoc>, active: OpenDoc?, recents: List<RecentDoc>): String {
+    val out = JSONArray()
+    val seen = HashSet<String>()
+    val ordered = listOfNotNull(active) + tabs.filter { it !== active }
+    for (t in ordered) {
+        if (!seen.add(t.ref.key)) continue
+        out.put(JSONObject().put("key", t.ref.key).put("title", t.ref.name).put("detail", "Open")
+            .put("kind_label", Friends.kindLabel(t.ref.kind)).also { if (t === active) it.put("badge", "Current") })
+    }
+    val now = System.currentTimeMillis()
+    for (r in recents) {
+        if (!seen.add(r.ref.key)) continue
+        out.put(JSONObject().put("key", r.ref.key).put("title", r.ref.name).put("detail", opened(r.openedAt, now))
+            .put("kind_label", Friends.kindLabel(r.ref.kind)))
+        if (out.length() >= 40) break
+    }
+    return out.toString()
+}
+
+/** As the panel words it for recent files: "Opened 5 minutes ago". */
+private fun opened(at: Long, now: Long): String =
+    "Opened " + android.text.format.DateUtils.getRelativeTimeSpanString(at, now, android.text.format.DateUtils.MINUTE_IN_MILLIS)
+        .toString().replaceFirstChar { it.lowercase() }
+
+private fun dark(context: Context) =
+    (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
