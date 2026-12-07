@@ -1,8 +1,8 @@
 package com.intuition.shenzhenpdf.annotate
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Draw
-import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,20 +35,24 @@ object AnnotateFeature : Feature {
         DocMode(
             id = MODE_ANNOTATE,
             title = "Annotate",
-            icon = Icons.Outlined.Draw,
+            label = "Draw",
+            icon = Icons.Rounded.Draw,
             kinds = setOf(DocKind.PDF),
             order = Order.EARLY,
-            onExit = { doc -> DocAnnotations.of(doc).flush() },
+            onExit = { doc -> DocAnnotations.of(doc).run { trayOpen.value = false; flush() } },
+            actions = { doc -> UndoRedo(doc) },
             toolbar = { doc -> AnnotateToolbar(doc) },
         ),
         DocMode(
             id = MODE_FILL,
             title = "Fill & Sign",
-            icon = Icons.Outlined.Gesture,
+            label = "Fill & Sign",
+            icon = Icons.Rounded.HistoryEdu,
             kinds = setOf(DocKind.PDF),
             order = Order.EARLY + 10,
             autoEnter = { doc -> FillState.hasForm(doc) },
             onExit = { doc -> FillState.of(doc).leave() },
+            actions = { doc -> UndoRedo(doc) },
             toolbar = { doc -> FillToolbar(doc) },
         ),
     )
@@ -60,8 +64,8 @@ object AnnotateFeature : Feature {
             id = "annotate",
             title = "Annotate",
             order = Order.MIDDLE,
-            icon = Icons.Outlined.Draw,
-            summary = "Pen, finger and colours",
+            icon = Icons.Rounded.Draw,
+            summary = "Drawing with a finger or a pen",
         ) { AnnotateSettingsPage() },
     )
 }

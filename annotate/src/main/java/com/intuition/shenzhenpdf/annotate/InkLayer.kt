@@ -28,8 +28,6 @@ import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import com.intuition.shenzhenpdf.core.AppGraph
-import com.intuition.shenzhenpdf.core.settings.CoreSettings
 import com.intuition.shenzhenpdf.pdf.PageOverlayScope
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -45,8 +43,9 @@ internal fun PageOverlayScope.InkLayer() {
     val tool by st.tool.collectAsState()
     val penColor by st.penColor.collectAsState()
     val hlColor by st.highlightColor.collectAsState()
-    val width by st.width.collectAsState()
-    val withFinger by AppGraph.settings.flow(CoreSettings.drawWithFinger).collectAsState(false)
+    val penWidth by st.penWidth.collectAsState()
+    val hlWidth by st.highlightWidth.collectAsState()
+    val withFinger by FingerMode.draws.collectAsState(false)
     val slop = LocalViewConfiguration.current.touchSlop
     val page = pageIndex
 
@@ -76,6 +75,7 @@ internal fun PageOverlayScope.InkLayer() {
                             continue
                         }
                         val down = ev.changes.firstOrNull { it.pressed && !it.previousPressed } ?: continue
+                        st.trayOpen.value = false
                         val pen = down.isPen()
                         if (!pen && st.palmActive()) { down.consume(); continue }
                         val draws = pen || withFinger
@@ -139,7 +139,7 @@ internal fun PageOverlayScope.InkLayer() {
                         currentTool = null
                         eraserAt = null
                         if (t == Tool.ERASER) { st.endErase(); continue }
-                        finish(st, page, t, pts, penColor, hlColor, width)
+                        finish(st, page, t, pts, penColor, hlColor, penWidth, hlWidth)
                     }
                 }
             }
@@ -148,7 +148,7 @@ internal fun PageOverlayScope.InkLayer() {
         if (lives != null) for (lm in lives) drawMark(lm.mark, scale)
         val ct = currentTool
         if (ct != null && current.isNotEmpty()) {
-            val preview = previewMark(ct, current, penColor, hlColor, width)
+            val preview = previewMark(ct, current, penColor, hlColor, penWidth, hlWidth)
             if (preview != null) drawMark(preview, scale)
         }
         eraserAt?.let {
@@ -161,7 +161,7 @@ internal fun PageOverlayScope.InkLayer() {
         TextBoxDialog(
             onDone = { text ->
                 textAt = null
-                if (text.isNotBlank()) st.add(page, Mark.Text(text.trimEnd(), at.x, at.y, 12f + width * 1.5f, penColor))
+                if (text.isNotBlank()) st.add(page, Mark.Text(text.trimEnd(), at.x, at.y, 12f, penColor))
             },
             onCancel = { textAt = null },
         )
@@ -171,22 +171,20 @@ internal fun PageOverlayScope.InkLayer() {
 private fun pressureOf(c: PointerInputChange): Float =
     if (c.type == PointerType.Stylus || c.type == PointerType.Eraser) c.pressure.takeIf { it > 0f }?.coerceAtMost(1f) ?: 0.5f else 0.5f
 
-private fun previewMark(t: Tool, pts: List<InkPoint>, pen: Int, hl: Int, width: Int): Mark? {
+private fun previewMark(t: Tool, pts: List<InkPoint>, pen: Int, hl: Int, width: Float, hlWidth: Float): Mark? {
     val a = pts.first()
     val b = pts.last()
     return when (t) {
-        Tool.PEN -> Mark.Ink(listOf(pts.toList()), pen, width.toFloat())
-        Tool.HIGHLIGHTER -> Mark.Ink(listOf(pts.toList()), hl, highlighterWidth(width), 0.35f, pressure = false)
-        Tool.LINE, Tool.ARROW, Tool.RECT, Tool.ELLIPSE -> Mark.Shape(t, a.x, a.y, b.x, b.y, pen, width.toFloat())
+        Tool.PEN -> Mark.Ink(listOf(pts.toList()), pen, width)
+        Tool.HIGHLIGHTER -> Mark.Ink(listOf(pts.toList()), hl, hlWidth, HIGHLIGHT_ALPHA, pressure = false)
+        Tool.LINE, Tool.ARROW, Tool.RECT, Tool.ELLIPSE -> Mark.Shape(t, a.x, a.y, b.x, b.y, pen, width)
         else -> null
     }
 }
 
-private fun highlighterWidth(width: Int) = 8f + width * 2f
-
-private fun finish(st: DocAnnotations, page: Int, t: Tool, pts: List<InkPoint>, pen: Int, hl: Int, width: Int) {
+private fun finish(st: DocAnnotations, page: Int, t: Tool, pts: List<InkPoint>, pen: Int, hl: Int, width: Float, hlWidth: Float) {
     if (pts.isEmpty()) return
-    val m = previewMark(t, smooth(pts), pen, hl, width) ?: return
+    val m = previewMark(t, smooth(pts), pen, hl, width, hlWidth) ?: return
     if (m is Mark.Shape && hypot(m.x1 - m.x0, m.y1 - m.y0) < 2f) return
     st.add(page, m)
 }
@@ -228,9 +226,9 @@ internal fun DrawScope.drawMark(m: Mark, scale: Float) {
                 )
             } else {
                 val col = argb(m.color)
-                if (s.size == 1) drawCircle(col, m.width * scale * (0.45f + 0.9f * s[0].p) / 2, Offset(s[0].x * scale, s[0].y * scale))
+                if (s.size == 1) drawCircle(col, m.width * scale * pressureFactor(s[0].p) / 2, Offset(s[0].x * scale, s[0].y * scale))
                 for (i in 1 until s.size) {
-                    val w = m.width * (0.45f + 0.9f * (s[i - 1].p + s[i].p) / 2) * scale
+                    val w = m.width * pressureFactor((s[i - 1].p + s[i].p) / 2) * scale
                     drawLine(
                         col, Offset(s[i - 1].x * scale, s[i - 1].y * scale), Offset(s[i].x * scale, s[i].y * scale),
                         strokeWidth = w, cap = StrokeCap.Round,
@@ -239,7 +237,7 @@ internal fun DrawScope.drawMark(m: Mark, scale: Float) {
             }
         }
         is Mark.Highlight -> for (r in m.rects) drawRect(
-            argb(m.color, 0.35f), Offset(r[0] * scale, r[1] * scale), Size((r[2] - r[0]) * scale, (r[3] - r[1]) * scale),
+            argb(m.color, HIGHLIGHT_ALPHA), Offset(r[0] * scale, r[1] * scale), Size((r[2] - r[0]) * scale, (r[3] - r[1]) * scale),
         )
         is Mark.Shape -> {
             val col = argb(m.color)
