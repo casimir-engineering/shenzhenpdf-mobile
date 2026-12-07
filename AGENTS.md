@@ -16,7 +16,11 @@ Any other new message you notice is handled elsewhere: work only on your brief.
 - Our emulators: phone `emulator-5620`, tablet `emulator-5622`. Never kill, wipe or reboot them; never change their
   global settings except what your check needs, and put it back. Build with `-PidSuffix=<your name>` so your install
   never replaces another agent's. Never use any other adb device (`emulator-5600`, `5602`, `5610` belong to another
-  project; Raph's phone and the Boox `3c497e37` are off limits). `adb` = `~/Library/Android/sdk/platform-tools/adb`;
+  project; Raph's phone is off limits), except the **Boox** below.
+- **Boox Note Air 4C** (`3c497e37`, e-ink, Android 13, stylus) may be used for e-ink and stylus checks. It is shared
+  with another project: take it first with `/Users/raph/Projects/.worktrees/.device-locks/devlock.sh take 3c497e37
+  szpdf-<your name>` and release it right after (`… release 3c497e37 szpdf-<your name>`). Always `adb -s 3c497e37`;
+  install only your own suffixed build, uninstall it when done; never change its settings. `adb` = `~/Library/Android/sdk/platform-tools/adb`;
   always pass `-s emulator-5620` or `-s emulator-5622`. Never run `gradlew installDebug` (it installs everywhere).
 - No sound of any kind (media volume 0 before playing anything).
 - Never run `rm -rf $(...)` or any command that can raise a prompt; never use tools that show approval cards; if

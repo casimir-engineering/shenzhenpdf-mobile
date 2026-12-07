@@ -184,7 +184,8 @@ blank pages; search shows first matches < 200 ms; pen latency as low as the plat
   "ShenzhenPDF <name>", so agents install side by side.
 - Our emulators, started by the lead, never killed by agents: phone `emulator-5620` (AVD `szpdf_phone`, 1080×2400),
   tablet `emulator-5622` (AVD `szpdf_tablet`, 2560×1600, keyboard). Never use any other adb device: `emulator-5600`,
-  `5602`, `5610` belong to SZ Files' agents; Raph's phone and the Boox `3c497e37` are off limits.
+  `5602`, `5610` belong to SZ Files' agents; Raph's phone is off limits. The Boox `3c497e37` may be used for e-ink and
+  stylus checks under the device lock (see `AGENTS.md`).
 - Never `gradlew installDebug` (it installs on every device); install with `adb -s emulator-56xx install -r`.
 - No unit tests, suites or rigs: check each feature once by driving the real app (adb input, uiautomator dump,
   screenshots you look at), short checks (10–15 s), no sound.
