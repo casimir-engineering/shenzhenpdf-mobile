@@ -20,4 +20,5 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 dependencies {
     implementation(project(":core"))
     implementation(project(":pdf"))
+    implementation(libs.androidx.activity.compose)
 }
