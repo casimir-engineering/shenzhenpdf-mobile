@@ -164,22 +164,23 @@ private fun CommentRow(doc: OpenDoc, c: Comment, selected: Boolean, onSelect: ()
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (c.resolved) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = "Resolved", tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        if (c.resolved) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Resolved", tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            c.author.ifBlank { "Someone" }, style = MaterialTheme.typography.titleSmall,
+                            color = if (c.resolved) cs.onSurfaceVariant else cs.onSurface,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                        )
+                        shortWhen(c.date).takeIf { it.isNotEmpty() }?.let {
+                            Text(" · $it", style = SzPdfTextStyles.meta, color = cs.onSurfaceVariant, maxLines = 1)
+                        }
                     }
-                    Text(
-                        c.author.ifBlank { "Someone" }, style = MaterialTheme.typography.titleSmall,
-                        color = if (c.resolved) cs.onSurfaceVariant else cs.onSurface,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                    )
-                    shortWhen(c.date).takeIf { it.isNotEmpty() }?.let {
-                        Text(" · $it", style = SzPdfTextStyles.meta, color = cs.onSurfaceVariant, maxLines = 1)
-                    }
-                    Spacer(Modifier.weight(1f))
                     c.page?.let { Text("p. ${it + 1}", style = SzPdfTextStyles.meta, color = cs.onSurfaceVariant) }
                 }
-                if (c.quote.isNotBlank()) QuoteBlock(AnnotatedString(c.quote), maxLines = 2, bold = !c.resolved)
+                if (c.quote.isNotBlank()) QuoteBlock(if (c.resolved) AnnotatedString(c.quote) else quoteText(c.quote), maxLines = 2, bold = !c.resolved)
                 if (c.text.isNotBlank()) {
                     Text(
                         c.text, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,

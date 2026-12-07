@@ -79,7 +79,7 @@ internal fun NewVersionDialogHost() {
     AlertDialog(
         onDismissRequest = dismiss,
         containerColor = LocalSzPdf.current.dialog,
-        title = { Text("Save this as version $n?") },
+        title = { Text("Save this as version $n?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text("${d.ref.name} stays as it is and you keep working on it. Version $n keeps today's text and comments.")
         },

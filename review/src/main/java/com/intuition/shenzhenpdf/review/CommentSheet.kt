@@ -118,7 +118,7 @@ private fun CommentSheetHost() {
         AlertDialog(
             onDismissRequest = { Review.composing.value = null },
             containerColor = LocalSzPdf.current.dialog,
-            title = { Text("What name should your comments show?") },
+            title = { Text("What name should your comments show?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 OutlinedTextField(
                     value = typed, onValueChange = { typed = it }, singleLine = true,
