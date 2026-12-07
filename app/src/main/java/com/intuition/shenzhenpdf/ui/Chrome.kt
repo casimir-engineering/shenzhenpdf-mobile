@@ -57,16 +57,19 @@ import androidx.compose.ui.unit.dp
 import com.intuition.shenzhenpdf.core.AppGraph
 import com.intuition.shenzhenpdf.core.doc.OpenDoc
 import com.intuition.shenzhenpdf.docs.PaneLayout
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 
 /** The strip of open tabs. Tap shows a tab; long press: close, open in the other pane. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TabStrip(state: ShellState, tabs: List<OpenDoc>, layout: PaneLayout) {
     val listState = rememberLazyListState()
+    val eink = LocalEink.current
     val focusedId = if (layout.home) null else layout.focusedId()
     LaunchedEffect(focusedId, tabs.size) {
         val i = tabs.indexOfFirst { it.id == focusedId }
-        if (i >= 0) listState.animateScrollToItem(i)
+        if (i >= 0) { if (eink) listState.scrollToItem(i) else listState.animateScrollToItem(i) }
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         LazyRow(
@@ -126,7 +129,23 @@ fun DocToolbar(state: ShellState, doc: OpenDoc) {
     val mode by doc.mode.collectAsState()
     var overflow by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp)
+                // Swipe along the toolbar to go to the next or previous tab.
+                .pointerInput(doc.id) {
+                    var dx = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dx = 0f },
+                        onDragEnd = {
+                            val tabs = state.ws.tabs.value
+                            val i = tabs.indexOfFirst { it.id == doc.id }
+                            val n = if (dx < -120f) i + 1 else if (dx > 120f) i - 1 else i
+                            tabs.getOrNull(n)?.takeIf { n != i }?.let { state.ws.show(it) }
+                        },
+                    ) { change, d -> change.consume(); dx += d }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (state.wide) {
                 IconButton(onClick = { state.leftOpen = !state.leftOpen }) {
                     Icon(if (state.leftOpen) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.ViewSidebar, if (state.leftOpen) "Hide side panel" else "Show side panel")
