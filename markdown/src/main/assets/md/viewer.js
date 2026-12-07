@@ -9,7 +9,7 @@
   const content = document.getElementById('content');
   const state = {
     kind: 'markdown', lang: '', dark: false, headings: [], comments: [], search: [], current: -1,
-    mermaidLoaded: false, rendered: false,
+    mermaidLoaded: false, rendered: false, padTop: 16,
   };
 
   // ---------- Markdown ----------
@@ -413,7 +413,8 @@
   // ---------- Going places ----------
   function scrollToEl(el, center) {
     const r = el.getBoundingClientRect();
-    const y = r.top + window.scrollY - (center ? window.innerHeight / 3 : 12);
+    // Headings land just under the app's top bars, never behind them.
+    const y = r.top + window.scrollY - (center ? window.innerHeight / 3 : state.padTop - 4);
     quiet();
     window.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
     setTimeout(reportPosition, 60);
@@ -610,6 +611,7 @@
     root.style.setProperty('--mono-fs', (t.fontPx * 14 / 17).toFixed(2) + 'px');
     root.style.setProperty('--pad-x', t.padX + 'px');
     root.style.setProperty('--pad-top', t.padTop + 'px');
+    state.padTop = t.padTop;
     root.style.setProperty('--pad-bottom', t.padBottom + 'px');
     if (place) restorePlace(place);
     if (changed && state.rendered && state.kind === 'markdown' && content.querySelector('.mermaid')) {
