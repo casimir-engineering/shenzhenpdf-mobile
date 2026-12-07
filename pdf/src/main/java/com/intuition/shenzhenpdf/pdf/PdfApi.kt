@@ -111,8 +111,19 @@ class PdfSession internal constructor(val doc: OpenDoc) {
     suspend fun save() {
         usePdf { pdf ->
             val path = doc.file.absolutePath
-            val opts = if (pdf.canBeSavedIncrementally()) "incremental" else "garbage=compact"
-            pdf.save(path, opts)
+            if (pdf.canBeSavedIncrementally()) pdf.save(path, "incremental")
+            else {
+                // Never rewrite the file MuPDF is reading from: write beside it, then replace it.
+                val tmp = java.io.File("$path.saving")
+                pdf.save(tmp.absolutePath, "garbage=compact")
+                if (!tmp.renameTo(doc.file)) { tmp.copyTo(doc.file, overwrite = true); tmp.delete() }
+            }
+        }
+        // MuPDF saves an open document incrementally only once correctly: a second incremental save overwrites the
+        // first one's objects. Reopen from the saved file (on next use) so every save appends after the last.
+        withContext(thread) {
+            document?.destroy()
+            document = null
         }
         doc.dirty.value = true
         com.intuition.shenzhenpdf.core.AppGraph.docFiles.commit(doc)
