@@ -1044,7 +1044,7 @@ private fun ScrollChrome(v: PdfViewer, ctl: Controller) {
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             ) {
                 Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    if (typing) PageField(n, onGo = { p ->
+                    if (typing) PageField(n, page, onGo = { p ->
                         typing = false
                         if (p != null) v.goTo(com.intuition.shenzhenpdf.core.viewer.DocTarget.Page(p))
                     })
@@ -1194,7 +1194,7 @@ private fun ScrollChrome(v: PdfViewer, ctl: Controller) {
 
 /** The pill's page number field: type a page, Return goes there. */
 @Composable
-private fun PageField(n: Int, onGo: (Int?) -> Unit) {
+private fun PageField(n: Int, current: Int, onGo: (Int?) -> Unit) {
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
@@ -1208,6 +1208,16 @@ private fun PageField(n: Int, onGo: (Int?) -> Unit) {
             cursorBrush = SolidColor(MaterialTheme.colorScheme.inverseOnSurface),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { go() }, onDone = { go() }),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterEnd) {
+                    if (text.isEmpty()) Text(
+                        "${current + 1}",
+                        style = SzPdfTextStyles.pagePill,
+                        color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.5f),
+                    )
+                    inner()
+                }
+            },
             modifier = Modifier
                 .width(40.dp)
                 .focusRequester(focus)
