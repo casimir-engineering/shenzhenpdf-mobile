@@ -40,7 +40,7 @@ internal const val COMPARE_ROUTE = "review/compare"
 internal suspend fun makeVersion(doc: OpenDoc, nav: Navigator) {
     try {
         val v = Review.newVersion(doc, "open")
-        nav.showMessage("Saved this text as version ${v.number}")
+        nav.showMessage("Saved as version ${v.number}")
     } catch (t: Throwable) {
         nav.showMessage(t.message ?: "The version could not be saved.")
     }
@@ -67,7 +67,7 @@ internal fun VersionsPanel(doc: OpenDoc?) {
         val list = versions ?: return@Column
         if (list.size <= 1) {
             Text(
-                "New version keeps this text as it is now, with its comments, so you can compare it with later changes.",
+                "New version keeps the document as it is now, with its comments, so you can compare it with later changes.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
