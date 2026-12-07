@@ -492,6 +492,7 @@ object Tools {
         touched += "\"$q\""
         val limit = args.optInt("limit", 50).coerceIn(1, 1000)
         val v = viewer(doc)
+        if (doc.ref.kind == DocKind.PDF) return searchPdf(doc, v, q, args.optBoolean("case", false), limit)
         if (!ready(v)) {
             if (!isSource(doc)) throw ToolError("timeout", "The document did not finish loading in time.")
             return searchSource(doc, v, q, args.optBoolean("case", false), limit)
@@ -504,6 +505,27 @@ object Tools {
             JSONObject().put("page", r.page?.let { it + 1 } ?: JSONObject.NULL).put("heading", r.heading ?: JSONObject.NULL)
                 .put("context", r.context).put("match", r.context.substring(r.matchStart.coerceIn(0, r.context.length), r.matchEnd.coerceIn(0, r.context.length)))
         })).put("count", minOf(results.size, limit))
+    }
+
+    /** search on a PDF, page by page from its text, without touching the person's search in the viewer. */
+    private suspend fun searchPdf(doc: OpenDoc, v: DocViewer, q: String, case: Boolean, limit: Int): JSONObject {
+        val session = pdfSession(doc)
+        val outline = outlineOf(doc, v)
+        val re = Regex(q.trim().split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) },
+            if (case) emptySet() else setOf(RegexOption.IGNORE_CASE))
+        val out = JSONArray()
+        val count = session.use { it.countPages() }
+        for (i in 0 until count) {
+            if (out.length() >= limit) break
+            val text = session.use { d -> val p = d.loadPage(i); try { p.toStructuredText().asText() } finally { p.destroy() } }
+            val heading = outline.lastOrNull { (it.page ?: Int.MAX_VALUE) <= i }?.title
+            for (m in re.findAll(text)) {
+                if (out.length() >= limit) break
+                val ctx = text.substring(maxOf(0, m.range.first - 50), minOf(text.length, m.range.last + 51)).replace(Regex("\\s+"), " ").trim()
+                out.put(JSONObject().put("page", i + 1).put("heading", heading ?: JSONObject.NULL).put("context", ctx).put("match", m.value))
+            }
+        }
+        return ok().put("tab", doc.id).put("matches", out).put("count", out.length())
     }
 
     /** search on a Markdown/text file whose tab has not been shown: by source line. */
