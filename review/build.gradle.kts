@@ -20,4 +20,6 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 dependencies {
     implementation(project(":core"))
     implementation(project(":pdf"))
+    // Line diffs for Compare.
+    implementation("io.github.java-diff-utils:java-diff-utils:4.15")
 }
