@@ -169,7 +169,7 @@ internal fun PageOverlayScope.InkLayer() {
 }
 
 private fun pressureOf(c: PointerInputChange): Float =
-    if (c.type == PointerType.Stylus || c.type == PointerType.Eraser) c.pressure.takeIf { it > 0f } ?: 0.5f else 0.5f
+    if (c.type == PointerType.Stylus || c.type == PointerType.Eraser) c.pressure.takeIf { it > 0f }?.coerceAtMost(1f) ?: 0.5f else 0.5f
 
 private fun previewMark(t: Tool, pts: List<InkPoint>, pen: Int, hl: Int, width: Int): Mark? {
     val a = pts.first()

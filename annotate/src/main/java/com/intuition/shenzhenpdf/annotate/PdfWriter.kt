@@ -62,7 +62,7 @@ internal object PdfWriter {
             a.setModificationDate(Date())
             a.getObject().put("NM", name)
             a.update()
-            if (mark is Mark.Ink && mark.pressure) applyPressureAppearance(a, mark)
+            if (mark is Mark.Ink && mark.pressure) applyPressureAppearance(page, a, mark)
             page.update()
             return name
         } finally {
@@ -105,7 +105,7 @@ internal object PdfWriter {
      * Replaces the ink's appearance with a filled outline whose width follows the pen pressure. The /InkList and
      * /BS width stay, so a reader that redraws ink from them shows the same stroke at an even width.
      */
-    private fun applyPressureAppearance(a: PDFAnnotation, m: Mark.Ink) {
+    private fun applyPressureAppearance(page: PDFPage, a: PDFAnnotation, m: Mark.Ink) {
         val path = Path()
         var any = false
         for (s in m.strokes) {
@@ -122,13 +122,18 @@ internal object PdfWriter {
             val pr = Rect(p.x - r, p.y - r, p.x + r, p.y + r)
             bounds = if (bounds.isEmpty) pr else bounds.also { it.union(pr) }
         }
+        // Readers stretch the appearance's box onto /Rect, so both must be the same rectangle. MuPDF does not let
+        // ink set its Rect (it keeps the one from its own drawing): draw into a box that also covers that one, then
+        // write the Rect to match it.
+        runCatching { a.bounds }.getOrNull()?.let { if (!it.isEmpty) bounds.union(it) }
         val list = DisplayList(bounds)
         val dev = DisplayListDevice(list)
         dev.fillPath(path, false, Matrix.Identity(), ColorSpace.DeviceRGB, rgb(m.color), m.opacity, 0)
         dev.close()
         dev.destroy()
-        // Sets /AP and /Rect together; changing the rect afterwards would make MuPDF redraw it at an even width.
         a.setAppearance(list)
+        // /Rect is in PDF space (origin bottom-left), the page rectangles here are MuPDF's (origin top-left).
+        a.getObject().put("Rect", Rect(bounds).transform(Matrix.Inverted(page.transform)))
     }
 
     // A circle as four Béziers, drawn clockwise (screen coordinates) like every quad below, so the union fills.
