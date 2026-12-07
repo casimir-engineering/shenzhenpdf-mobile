@@ -17,7 +17,6 @@ import android.view.PixelCopy
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +26,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +40,10 @@ import com.intuition.shenzhenpdf.core.doc.DocKind
 import com.intuition.shenzhenpdf.core.doc.OpenDoc
 import com.intuition.shenzhenpdf.core.feature.LocalNavigator
 import com.intuition.shenzhenpdf.core.feature.Navigator
-import com.intuition.shenzhenpdf.core.settings.CoreSettings
+import com.intuition.shenzhenpdf.core.ui.LocalEink
+import com.intuition.shenzhenpdf.core.ui.LocalPageChrome
+import com.intuition.shenzhenpdf.core.ui.LocalSzPdf
+import com.intuition.shenzhenpdf.core.ui.PageChrome
 import com.intuition.shenzhenpdf.core.viewer.DocPosition
 import com.intuition.shenzhenpdf.core.viewer.DocSelection
 import com.intuition.shenzhenpdf.core.viewer.DocTarget
@@ -110,6 +115,10 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
     private var look: String? = null
     private var commentsJson: String? = null
     private var navigator: Navigator? = null
+    private var chrome: PageChrome? = null
+
+    /** Counts the person's scroll moves; the heading pill shows while it changes. */
+    internal val scrollTick = MutableStateFlow(0)
     private var observer: FileObserver? = null
     private val fileChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private var watchJob: Job? = null
@@ -125,17 +134,37 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
     override fun Content(modifier: Modifier) {
         val context = LocalContext.current
         navigator = runCatching { LocalNavigator.current }.getOrNull()
-        val themeSetting by remember { AppGraph.settings.flow(CoreSettings.theme) }.collectAsState("system")
-        val fontSize by remember { AppGraph.settings.flow(MarkdownSettings.fontSize) }.collectAsState(MarkdownSettings.fontSize.default)
-        val systemDark = isSystemInDarkTheme()
-        val dark = when (themeSetting) { "dark" -> true; "light" -> false; else -> systemDark }
-        val appBg = MaterialTheme.colorScheme.background
-        val bg = if ((appBg.luminance() < 0.5f) == dark) appBg.toArgb() else if (dark) 0xFF1E1E1E.toInt() else -1
+        val pageChrome = LocalPageChrome.current
+        chrome = pageChrome
+        val fontSize by remember { AppGraph.settings.flow(MarkdownSettings.textSize) }.collectAsState(MarkdownSettings.textSize.default)
+        val cs = MaterialTheme.colorScheme
+        val x = LocalSzPdf.current
+        val eink = LocalEink.current
+        val dark = cs.surface.luminance() < 0.5f
+        val bg = cs.surface.toArgb()
         val fontScale = LocalDensity.current.fontScale
+        val tablet = LocalConfiguration.current.screenWidthDp >= 600
+        val topInset = pageChrome.topInset.value
+        val bottomInset = pageChrome.bottomInset.value
 
-        LaunchedEffect(dark, bg, fontSize, fontScale) {
-            val px = fontSize * fontScale
-            val script = "Viewer.setLook($dark, '${cssColor(bg)}', $px)"
+        val theme = remember(cs, x, eink, fontSize, fontScale, tablet, topInset, bottomInset) {
+            val colors = JSONObject()
+                .put("bg", css(cs.surface)).put("text", css(cs.onSurface)).put("muted", css(cs.onSurfaceVariant))
+                .put("link", css(cs.primary)).put("code-bg", css(cs.surfaceContainerLow)).put("rule", css(cs.outlineVariant))
+                .put("search", css(x.searchMatch)).put("search-current", css(x.searchCurrent))
+                .put("search-edge", css(x.searchCurrentEdge))
+                .put("comment", css(x.commentPin.copy(alpha = x.commentTintAlpha))).put("comment-line", css(x.commentPin))
+                .put("flash", css(if (eink) Color.Transparent else cs.primary.copy(alpha = 0.16f)))
+                .put("sel", css(x.textSelection))
+            JSONObject()
+                .put("colors", colors).put("dark", dark).put("eink", eink)
+                .put("fontPx", fontSize * fontScale)
+                .put("padX", if (tablet) 40 else 20)
+                .put("padTop", topInset + 16).put("padBottom", bottomInset + 48)
+                .toString()
+        }
+        LaunchedEffect(theme, bg) {
+            val script = "Viewer.setTheme(${JSONObject.quote(theme)})"
             look = script
             web?.setBackgroundColor(bg)
             if (pageLoaded) web?.evaluateJavascript(script, null)
@@ -151,6 +180,7 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
                 factory = { ctx -> obtainWebView(ctx).also { it.setBackgroundColor(bg) } },
                 update = { it.attachTo(context) },
             )
+            HeadingPill(this@MarkdownViewer, Modifier.align(Alignment.BottomCenter))
             SelectionMenu(this@MarkdownViewer)
         }
     }
@@ -182,7 +212,7 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
     private suspend fun loadSource(keepPlace: Boolean) {
         val text = withContext(Dispatchers.IO) {
             runCatching { readText(doc.file) }.getOrElse {
-                _state.value = ViewerState.Failed("This document can't be read.")
+                _state.value = ViewerState.Failed("ShenzhenPDF can't open this file.")
                 return@withContext null
             }
         } ?: return
@@ -322,6 +352,19 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
         fun commentTap(id: String) = main.post { navigator?.openPanel("comments") }.let { }
 
         @JavascriptInterface
+        fun scrolled(dyCss: Double, atStart: Boolean, atEnd: Boolean) = main.post {
+            val w = web ?: return@post
+            val scale = w.resources.displayMetrics.density
+            chrome?.scrolled((dyCss * scale).toFloat(), atStart, atEnd)
+            scrollTick.value++
+        }.let { }
+
+        @JavascriptInterface
+        fun tapped() = main.post {
+            if (_selection.value == null && anchor.value == null) chrome?.tapped()
+        }.let { }
+
+        @JavascriptInterface
         fun log(msg: String) { Log.d("MarkdownViewer", msg) }
     }
 
@@ -338,7 +381,7 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
             val target = fragment?.takeIf { it.isNotBlank() }?.let { DocTarget.Heading(it.replace('-', ' ')) }
             AppGraph.scope.launch(Dispatchers.Main) {
                 runCatching { AppGraph.workspace.open(Uri.fromFile(file), target) }
-                    .onFailure { nav?.showMessage("${file.name} couldn't be opened.") }
+                    .onFailure { nav?.showMessage("ShenzhenPDF can't open ${file.name}.") }
             }
             return
         }
@@ -350,7 +393,7 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
                 if (ctx.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
         } catch (_: ActivityNotFoundException) {
-            nav?.showMessage("No app here opens this link.")
+            nav?.showMessage("No app on this device can open this link.")
         }
     }
 
@@ -419,6 +462,18 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
         anchor.value = null
     }
 
+    /** Selects the section around the selection (or everything when there are no headings). */
+    internal fun selectSection() = runOnMain { js("Viewer.selectSection()") }
+
+    override fun zoomBy(step: Int) {
+        AppGraph.scope.launch {
+            val s = AppGraph.settings
+            val v = if (step == 0) MarkdownSettings.textSize.default
+            else (s.get(MarkdownSettings.textSize) + step).coerceIn(MarkdownSettings.MIN, MarkdownSettings.MAX)
+            s.set(MarkdownSettings.textSize, v)
+        }
+    }
+
     internal fun hideMenu() {
         anchor.value = null
     }
@@ -482,7 +537,11 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
             return String(bytes, start, bytes.size - start, Charsets.UTF_8)
         }
 
-        private fun cssColor(argb: Int) = String.format("#%06X", argb and 0xFFFFFF)
+        /** A Compose colour as a CSS rgba(). */
+        private fun css(c: Color): String {
+            val a = c.toArgb()
+            return "rgba(${(a shr 16) and 0xFF},${(a shr 8) and 0xFF},${a and 0xFF},${"%.3f".format(java.util.Locale.ROOT, c.alpha)})"
+        }
     }
 }
 

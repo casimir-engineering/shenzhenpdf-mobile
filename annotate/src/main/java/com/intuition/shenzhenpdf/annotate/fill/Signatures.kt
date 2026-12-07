@@ -85,11 +85,11 @@ object Signatures {
 
     fun bitmap(initials: Boolean): Bitmap? = png(initials)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
 
-    /** Ink colour of signatures: a dark blue-black, as from a pen. */
-    const val INK = 0xFF14213D.toInt()
+    /** The two inks offered under the pad: Black and Blue (DESIGN.md § 17). */
+    val INKS = listOf("Black" to 0xFF1E1E22.toInt(), "Blue" to 0xFF1A6AE6.toInt())
 
     /** Renders strokes (pad pixels) to a cropped transparent PNG. */
-    fun fromStrokes(strokes: List<List<Offset>>, strokeWidth: Float): ByteArray? {
+    fun fromStrokes(strokes: List<List<Offset>>, strokeWidth: Float, ink: Int): ByteArray? {
         val pts = strokes.flatten()
         if (pts.isEmpty()) return null
         val pad = strokeWidth * 2
@@ -100,7 +100,7 @@ object Signatures {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = INK; style = Paint.Style.STROKE; this.strokeWidth = strokeWidth
+            color = ink; style = Paint.Style.STROKE; this.strokeWidth = strokeWidth
             strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         }
         for (s in strokes) {
@@ -117,10 +117,10 @@ object Signatures {
     private fun png(b: Bitmap): ByteArray = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 
     /**
-     * A photo of a signature on paper to transparent ink: dark strokes are kept (in [INK]), the paper becomes
-     * transparent, and the result is cropped to the ink.
+     * A photo of a signature on paper to transparent ink: dark strokes are kept (in [ink]), the paper becomes
+     * transparent, and the result is cropped to the ink. Null when the photo has no ink.
      */
-    fun fromPhoto(uri: Uri): ByteArray? {
+    fun fromPhoto(uri: Uri, ink: Int): ByteArray? {
         val ctx = AppGraph.context
         val src = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -149,12 +149,12 @@ object Signatures {
         }
         val out = IntArray(px.size)
         var minX = w; var minY = h; var maxX = -1; var maxY = -1
-        val ink = INK and 0x00FFFFFF
+        val rgb = ink and 0x00FFFFFF
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
             val a = ((t + 12 - lum[i]) * 255 / 40).coerceIn(0, 255)
             if (a > 0) {
-                out[i] = (a shl 24) or ink
+                out[i] = (a shl 24) or rgb
                 if (a > 128) { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) }
             }
         }
@@ -166,100 +166,17 @@ object Signatures {
         bmp.setPixels(out, minY * w + minX, w, 0, 0, cw, ch)
         return png(bmp)
     }
-}
 
-/** Draw (pen or finger) or take from a photo the signature or initials; [onSaved] gets the PNG. */
-@Composable
-internal fun SignaturePad(initials: Boolean, onSaved: (ByteArray) -> Unit, onCancel: () -> Unit) {
-    val strokes = remember { mutableStateListOf<List<Offset>>() }
-    val current = remember { mutableStateListOf<Offset>() }
-    var photo by remember { mutableStateOf<ByteArray?>(null) }
-    var photoFailed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            val png = withContext(Dispatchers.Default) { runCatching { Signatures.fromPhoto(uri) }.getOrNull() }
-            photo = png
-            photoFailed = png == null
-            if (png != null) strokes.clear()
-        }
-    }
-    val strokePx = 7f
-    val what = if (initials) "initials" else "signature"
-
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(shape = RoundedCornerShape(16.dp), modifier = Modifier.padding(16.dp).widthIn(max = 640.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text(if (initials) "Your initials" else "Your signature", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    when {
-                        photoFailed -> "No ink found in that photo. Try one of the $what on white paper, close up."
-                        photo != null -> "From your photo."
-                        else -> "Sign in the box, or take it from a photo of your $what on paper."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-                )
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(if (initials) 2f else 3f)
-                        .background(Color.White, RoundedCornerShape(8.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                ) {
-                    val p = photo
-                    if (p != null) {
-                        val bmp = remember(p) { BitmapFactory.decodeByteArray(p, 0, p.size).asImageBitmap() }
-                        Image(bmp, null, Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
-                    } else {
-                        ComposeCanvas(
-                            Modifier.fillMaxSize().pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val e = awaitPointerEvent()
-                                        val c = e.changes.firstOrNull() ?: continue
-                                        if (c.pressed) {
-                                            c.historical.forEach { current += it.position }
-                                            current += c.position
-                                            c.consume()
-                                        } else if (current.isNotEmpty()) {
-                                            strokes += current.toList(); current.clear()
-                                        }
-                                    }
-                                }
-                            }
-                        ) {
-                            // A line to sign on.
-                            val y = size.height * 0.75f
-                            drawLine(Color(0xFFBDBDBD), Offset(size.width * 0.06f, y), Offset(size.width * 0.94f, y), 2f)
-                            val ink = Color(Signatures.INK)
-                            for (s in strokes + listOf(current.toList())) {
-                                if (s.isEmpty()) continue
-                                val path = Path().apply { moveTo(s[0].x, s[0].y); s.drop(1).forEach { lineTo(it.x, it.y) } }
-                                drawPath(path, ink, style = Stroke(strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                            }
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { strokes.clear(); current.clear(); photo = null; photoFailed = false }) { Text("Clear") }
-                    TextButton(onClick = {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }) { Text("From a photo") }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onCancel) { Text("Cancel") }
-                    TextButton(
-                        enabled = photo != null || strokes.isNotEmpty(),
-                        onClick = {
-                            val png = photo ?: Signatures.fromStrokes(strokes, strokePx)
-                            if (png != null) {
-                                Signatures.save(initials, png)
-                                onSaved(png)
-                            }
-                        },
-                    ) { Text("Save") }
-                }
-            }
-        }
+    /** The same picture in another ink (its transparency kept). */
+    fun tint(png: ByteArray, ink: Int): ByteArray {
+        val src = BitmapFactory.decodeByteArray(png, 0, png.size) ?: return png
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val rgb = ink and 0x00FFFFFF
+        for (i in px.indices) px[i] = (px[i] and 0xFF000000.toInt()) or rgb
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(px, 0, w, 0, 0, w, h)
+        return png(out)
     }
 }

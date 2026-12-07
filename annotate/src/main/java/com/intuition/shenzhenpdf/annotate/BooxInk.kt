@@ -44,17 +44,19 @@ internal fun BooxRawDrawing(st: DocAnnotations) {
     val view = LocalView.current
     val tool by st.tool.collectAsState()
     val color by st.penColor.collectAsState()
-    val width by st.width.collectAsState()
+    val width by st.penWidth.collectAsState()
+    val tray by st.trayOpen.collectAsState()
     val boxesVersion by st.pageBoxesVersion.collectAsState()
 
     val holder = remember(view) { BooxHolder(view, st) }
     DisposableEffect(holder) { onDispose { holder.close() } }
 
-    LaunchedEffect(tool, color, width, boxesVersion) {
+    LaunchedEffect(tool, color, width, boxesVersion, tray) {
         // Pages moved (scroll, zoom): stop, let them settle, then draw again within the new page rectangles.
         holder.enable(false)
         delay(250)
-        holder.configure(tool == Tool.PEN, color, width.toFloat())
+        // The tray floats over the pages: no raw drawing while it is open (it would draw under it).
+        holder.configure(tool == Tool.PEN && !tray, color, width)
     }
 }
 

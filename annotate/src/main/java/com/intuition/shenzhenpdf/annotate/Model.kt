@@ -1,15 +1,36 @@
 package com.intuition.shenzhenpdf.annotate
 
+import androidx.compose.ui.graphics.toArgb
 import com.intuition.shenzhenpdf.core.settings.Setting
+import com.intuition.shenzhenpdf.core.ui.InkColors
 
-/** Annotate's settings ("annotate." prefix). Colours are ARGB ints. */
+/**
+ * Annotate's settings ("annotate." prefix), remembered per tool (shapes and text use the pen's). Colours are ARGB
+ * ints; widths are in hundredths of a point (DataStore has no floats). The 0.1 keys "annotate.penColor",
+ * "annotate.highlightColor" and "annotate.penWidth" (an int 1..8) are no longer read.
+ */
 object AnnotateSettings {
-    val penColor = Setting.int("annotate.penColor", 0xFF1A1A1A.toInt())
-    val highlightColor = Setting.int("annotate.highlightColor", 0xFFFFD400.toInt())
-    val penWidth = Setting.int("annotate.penWidth", 2)
+    val penColor = Setting.int("annotate.pen.color", PenColors[1])
+    val penWidth = Setting.int("annotate.pen.width", 150)
+    val highlightColor = Setting.int("annotate.highlighter.color", HighlightColors[0])
+    val highlightWidth = Setting.int("annotate.highlighter.width", 1200)
+    /** The last shape drawn with the Shapes tool (a [Tool] name). */
+    val shape = Setting.string("annotate.shape", "RECT")
+    /** Set the first time a stylus touches a page; until then (and unless the person chose), a finger draws. */
+    val stylusUsed = Setting.bool("annotate.stylusUsed", false)
 }
 
-enum class Tool { PEN, HIGHLIGHTER, ERASER, LINE, ARROW, RECT, ELLIPSE, TEXT }
+enum class Tool {
+    PEN, HIGHLIGHTER, ERASER, LINE, ARROW, RECT, ELLIPSE, TEXT;
+
+    val isShape get() = this == LINE || this == ARROW || this == RECT || this == ELLIPSE
+}
+
+/** Highlighter ink is drawn at this opacity (DESIGN.md § 4). */
+const val HIGHLIGHT_ALPHA = 0.45f
+
+/** Pen pressure varies a stroke between 60 % and 140 % of its width. */
+fun pressureFactor(p: Float) = 0.6f + 0.8f * p.coerceIn(0f, 1f)
 
 /** One sample of a stroke, in page points (origin top-left), with pen pressure 0..1. */
 data class InkPoint(val x: Float, val y: Float, val p: Float)
@@ -53,12 +74,15 @@ sealed interface Mark {
     ) : Mark
 }
 
-/** The colours offered in the tool bars. */
-val PenColors = listOf(
-    0xFF1A1A1A.toInt(), 0xFFD32F2F.toInt(), 0xFF1E5BD8.toInt(), 0xFF2E7D32.toInt(), 0xFFF57C00.toInt(),
-    0xFF7B1FA2.toInt(),
-)
-val HighlightColors = listOf(
-    0xFFFFD400.toInt(), 0xFF7CFC6A.toInt(), 0xFF5BC8FF.toInt(), 0xFFFF7EB6.toInt(), 0xFFFFA24D.toInt(),
-)
-val PenWidths = listOf(1, 2, 4, 8)
+/** The colours offered in the tool bars (DESIGN.md § 4), ARGB. */
+val PenColors: List<Int> = InkColors.pens.map { it.second.toArgb() }
+val HighlightColors: List<Int> = InkColors.highlighters.map { it.second.toArgb() }
+
+/** Colour names for TalkBack. */
+fun colorName(c: Int): String =
+    (InkColors.pens + InkColors.highlighters).firstOrNull { it.second.toArgb() == c }?.first ?: "Colour"
+
+/** Widths in points: pen and shapes Fine · Medium · Bold; highlighter 8 · 12 · 18. */
+val PenWidths = listOf(0.75f, 1.5f, 3f)
+val HighlightWidths = listOf(8f, 12f, 18f)
+val WidthNames = listOf("Fine", "Medium", "Bold")

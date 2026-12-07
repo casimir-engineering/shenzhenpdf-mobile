@@ -15,6 +15,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import com.intuition.shenzhenpdf.core.feature.Navigator
+import kotlin.math.roundToInt
 import java.util.concurrent.ConcurrentHashMap
 
 /** Something drawn that may not be in the page picture yet; drawn by the overlay until [until] (uptime ms). */
@@ -27,9 +29,28 @@ class LiveMark(val mark: Mark, @Volatile var until: Long = Long.MAX_VALUE)
  */
 class DocAnnotations(val doc: OpenDoc) {
     val tool = MutableStateFlow(Tool.PEN)
-    val penColor = MutableStateFlow(0xFF1A1A1A.toInt())
-    val highlightColor = MutableStateFlow(0xFFFFD400.toInt())
-    val width = MutableStateFlow(2)
+    val penColor = MutableStateFlow(AnnotateSettings.penColor.default)
+    val penWidth = MutableStateFlow(AnnotateSettings.penWidth.default / 100f)
+    val highlightColor = MutableStateFlow(AnnotateSettings.highlightColor.default)
+    val highlightWidth = MutableStateFlow(AnnotateSettings.highlightWidth.default / 100f)
+    /** The shape the Shapes tool draws. */
+    val shape = MutableStateFlow(Tool.RECT)
+    /** The phone's colour/width tray is open. */
+    val trayOpen = MutableStateFlow(false)
+    /** For the first-stylus message; set by the tool bar. */
+    @Volatile var navigator: Navigator? = null
+
+    fun setPenColor(c: Int) { penColor.value = c; remember(AnnotateSettings.penColor, c) }
+    fun setPenWidth(w: Float) { penWidth.value = w; remember(AnnotateSettings.penWidth, (w * 100).roundToInt()) }
+    fun setHighlightColor(c: Int) { highlightColor.value = c; remember(AnnotateSettings.highlightColor, c) }
+    fun setHighlightWidth(w: Float) { highlightWidth.value = w; remember(AnnotateSettings.highlightWidth, (w * 100).roundToInt()) }
+    fun setShape(t: Tool) {
+        shape.value = t; tool.value = t
+        remember(AnnotateSettings.shape, t.name)
+    }
+    private fun <T> remember(s: com.intuition.shenzhenpdf.core.settings.Setting<T>, v: T) {
+        AppGraph.scope.launch { AppGraph.settings.set(s, v) }
+    }
 
     /** Marks drawn per page that the page picture may not show yet. */
     val live = mutableStateMapOf<Int, SnapshotStateList<LiveMark>>()
@@ -52,7 +73,14 @@ class DocAnnotations(val doc: OpenDoc) {
 
     /** Uptime of the last stylus event anywhere on this document (palm rejection). */
     @Volatile var lastStylus = 0L
-    fun stylusSeen() { lastStylus = SystemClock.uptimeMillis() }
+    fun stylusSeen() {
+        lastStylus = SystemClock.uptimeMillis()
+        if (!stylusKnown) {
+            stylusKnown = true
+            AppGraph.scope.launch { FingerMode.firstStylus(navigator) }
+        }
+    }
+    @Volatile private var stylusKnown = false
     fun palmActive() = SystemClock.uptimeMillis() - lastStylus < 600
 
     /** Annotations written this session, by /NM, so undo of an erase can rewrite them exactly. */
@@ -73,8 +101,11 @@ class DocAnnotations(val doc: OpenDoc) {
         AppGraph.scope.launch {
             val s = AppGraph.settings
             penColor.value = s.get(AnnotateSettings.penColor)
+            penWidth.value = s.get(AnnotateSettings.penWidth) / 100f
             highlightColor.value = s.get(AnnotateSettings.highlightColor)
-            width.value = s.get(AnnotateSettings.penWidth)
+            highlightWidth.value = s.get(AnnotateSettings.highlightWidth) / 100f
+            shape.value = runCatching { Tool.valueOf(s.get(AnnotateSettings.shape)) }.getOrNull()?.takeIf { it.isShape } ?: Tool.RECT
+            if (s.get(AnnotateSettings.stylusUsed)) stylusKnown = true
         }
         AppGraph.scope.launch {
             for (op in queue) {
@@ -160,6 +191,34 @@ class DocAnnotations(val doc: OpenDoc) {
             val e = erasing ?: return@post
             erasing = null
             if (e.snaps.isNotEmpty()) push(e)
+        }
+    }
+
+    /** Removes everything the eraser could erase on [page] (drawings, highlights, text boxes, signatures), as one
+     *  undo step. */
+    fun clearPage(page: Int) {
+        post {
+            val s = session() ?: return@post
+            val snaps = s.usePdf { pdf ->
+                val names = PdfWriter.erasable(pdf, page)
+                if (names.isEmpty()) emptyList() else PdfWriter.delete(pdf, page, names, known)
+            } ?: emptyList()
+            if (snaps.isEmpty()) return@post
+            push(Action.Erased(page, snaps.toMutableList()))
+            s.invalidate(page)
+            afterUndoRedo(Action.Erased(page, ArrayList()))
+        }
+    }
+
+    /** Deletes one annotation (a placed signature or text) as an undo step. */
+    fun delete(page: Int, name: String) {
+        post {
+            val s = session() ?: return@post
+            val snaps = s.usePdf { PdfWriter.delete(it, page, listOf(name), known) } ?: emptyList()
+            if (snaps.isEmpty()) return@post
+            push(Action.Erased(page, snaps.toMutableList()))
+            s.invalidate(page)
+            afterUndoRedo(Action.Erased(page, ArrayList()))
         }
     }
 

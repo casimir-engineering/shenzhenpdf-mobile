@@ -111,7 +111,7 @@ internal object PdfWriter {
         for (s in m.strokes) {
             if (s.isEmpty()) continue
             any = true
-            val r = s.map { m.width * (0.45f + 0.9f * it.p.coerceIn(0f, 1f)) / 2f }
+            val r = s.map { m.width * pressureFactor(it.p) / 2f }
             for (i in s.indices) circle(path, s[i].x, s[i].y, r[i])
             for (i in 1 until s.size) quad(path, s[i - 1], r[i - 1], s[i], r[i])
         }
@@ -237,15 +237,31 @@ internal object PdfWriter {
         try {
             val out = ArrayList<String>()
             for (a in page.annotations ?: return out) {
-                val t = a.type
-                if (t == PDFAnnotation.TYPE_WIDGET || t == PDFAnnotation.TYPE_LINK || t == PDFAnnotation.TYPE_POPUP ||
-                    t == PDFAnnotation.TYPE_TEXT) continue
-                if (t != PDFAnnotation.TYPE_FREE_TEXT && !a.contents.isNullOrBlank()) continue
+                if (!erasable(a)) continue
                 if (!hits(a, x, y, tol)) continue
                 val n = nameOf(a) ?: newName().also { a.getObject().put("NM", it) }
                 out += n
             }
             return out
+        } finally {
+            page.destroy()
+        }
+    }
+
+    /** Form fields, links and comments (annotations carrying a note) are never erased. */
+    private fun erasable(a: PDFAnnotation): Boolean {
+        val t = a.type
+        if (t == PDFAnnotation.TYPE_WIDGET || t == PDFAnnotation.TYPE_LINK || t == PDFAnnotation.TYPE_POPUP ||
+            t == PDFAnnotation.TYPE_TEXT) return false
+        return t == PDFAnnotation.TYPE_FREE_TEXT || a.contents.isNullOrBlank()
+    }
+
+    /** The /NM of every annotation on the page the eraser could erase ("Clear page"). */
+    fun erasable(pdf: PDFDocument, index: Int): List<String> {
+        val page = page(pdf, index)
+        try {
+            return (page.annotations ?: return emptyList()).filter { erasable(it) }
+                .map { a -> nameOf(a) ?: newName().also { a.getObject().put("NM", it) } }
         } finally {
             page.destroy()
         }
