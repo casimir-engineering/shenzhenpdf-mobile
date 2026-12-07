@@ -266,23 +266,68 @@ object Tools {
             throw ToolError("load-failed", "Can't open it: ${e.message ?: e.javaClass.simpleName}")
         }
 
-    /** The tab's viewer once the document is read. */
+    /** The tab's viewer (made when the tab opens; a tab not shown yet may still be loading, see [ready]). */
     private suspend fun viewer(doc: OpenDoc): DocViewer {
-        val v = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
+        if (AppGraph.features.viewers().none { doc.ref.kind in it.kinds }) {
+            throw ToolError("unsupported", "This version of the app can't show ${doc.ref.kind.name.lowercase()} documents.")
+        }
+        val v = withTimeoutOrNull(5_000) {
             var v: DocViewer? = null
             while (v == null) { v = withContext(Dispatchers.Main) { ws.viewer(doc) }; if (v == null) delay(100) }
-            v.state.first { it != ViewerState.Loading }
             v
-        } ?: throw ToolError("timeout", "The document did not finish loading in time.")
+        } ?: throw ToolError("timeout", "The document did not open in time.")
+        failed(v)
+        return v
+    }
+
+    private fun failed(v: DocViewer) {
         (v.state.value as? ViewerState.Failed)?.let {
             throw ToolError("load-failed", if (it.needsPassword) "The document is locked with a password: open it on the device first." else it.message)
         }
-        return v
+    }
+
+    /**
+     * Waits until [v] has read its document. Some viewers (Markdown, text) read it only once the tab is shown; for
+     * those, a tab behind stays loading and the tools read the file itself instead (as the desktop szpdf does).
+     */
+    private suspend fun ready(v: DocViewer, ms: Long = if (v.doc.ref.kind == DocKind.PDF) LOAD_TIMEOUT_MS else 2_500): Boolean {
+        val r = withTimeoutOrNull(ms) { v.state.first { it != ViewerState.Loading } } != null
+        failed(v)
+        return r
+    }
+
+    private fun isSource(doc: OpenDoc) = doc.ref.kind == DocKind.MARKDOWN || doc.ref.kind == DocKind.TEXT
+
+    private suspend fun needReady(v: DocViewer) {
+        if (!ready(v)) throw ToolError("timeout", "The document did not finish loading in time.")
+    }
+
+    /** Headings: the viewer's outline, or a Markdown file's own # headings while its tab has not been shown. */
+    private suspend fun outlineOf(doc: OpenDoc, v: DocViewer): List<OutlineItem> {
+        if (ready(v)) return v.outline.value
+        if (doc.ref.kind != DocKind.MARKDOWN) return emptyList()
+        val out = ArrayList<OutlineItem>()
+        var fence = false
+        withContext(Dispatchers.IO) { doc.file.readLines() }.forEachIndexed { i, line ->
+            if (line.trimStart().startsWith("```") || line.trimStart().startsWith("~~~")) fence = !fence
+            if (fence) return@forEachIndexed
+            Regex("^(#{1,6})\\s+(.*?)\\s*#*\\s*$").find(line)?.let { m ->
+                out += OutlineItem(norm(m.groupValues[2]), m.groupValues[1].length, DocTarget.Line(i + 1))
+            }
+        }
+        return out
+    }
+
+    /** Text of a page or the whole document: the viewer's, or a Markdown/text file's own while its tab has not been shown. */
+    private suspend fun textOf(doc: OpenDoc, v: DocViewer, page: Int?): String {
+        if (ready(v)) return v.text(page)
+        if (isSource(doc) && page == null) return withContext(Dispatchers.IO) { doc.file.readText() }
+        throw ToolError("timeout", "The document did not finish loading in time.")
     }
 
     private suspend fun pdfSession(doc: OpenDoc): PdfSession {
         if (doc.ref.kind != DocKind.PDF) throw ToolError("unsupported", "This works on PDFs only.")
-        viewer(doc)
+        needReady(viewer(doc))
         return PdfSessions.of(doc) ?: throw ToolError("unsupported", "This works on PDFs only.")
     }
 
@@ -367,7 +412,9 @@ object Tools {
             doc = if (n.tab != null && !newTab) n.tab else openUri(n.uri, null, background = !front, newTab = newTab)
         }
         val v = viewer(doc)
-        moveTo(v, args, highlight = false)
+        if (front) withContext(Dispatchers.Main) { ws.focus(doc) }
+        ready(v)
+        moveTo(doc, v, args, highlight = false)
         if (front) {
             withContext(Dispatchers.Main) { ws.focus(doc) }
             UiBridge.bringToFront()
@@ -379,10 +426,10 @@ object Tools {
     }
 
     /** Applies page / heading / quote / line from [args]; false when none was given. */
-    private suspend fun moveTo(v: DocViewer, args: JSONObject, highlight: Boolean): Boolean {
+    private suspend fun moveTo(doc: OpenDoc, v: DocViewer, args: JSONObject, highlight: Boolean): Boolean {
         val target: DocTarget = when {
             args.has("page") -> pageArg(args)!!.also { checkPage(v, it) }.let { DocTarget.Page(it) }
-            args.optString("heading").isNotBlank() -> matchHeading(v, args.getString("heading")).target
+            args.optString("heading").isNotBlank() -> matchHeading(doc, v, args.getString("heading")).target
             args.optString("quote").isNotBlank() -> DocTarget.Quote(args.getString("quote"), (args.optInt("occurrence", 1) - 1).coerceAtLeast(0))
             args.has("line") -> DocTarget.Line(args.getInt("line"))
             else -> return false
@@ -403,7 +450,8 @@ object Tools {
     private suspend fun goto(args: JSONObject, grant: Grant, touched: MutableList<String>): JSONObject {
         val doc = doc(args.optString("file"), grant, touched)
         val v = viewer(doc)
-        if (!moveTo(v, args, highlight = true)) throw ToolError("usage", "Say where: page, heading, quote or line.")
+        ready(v)
+        if (!moveTo(doc, v, args, highlight = true)) throw ToolError("usage", "Say where: page, heading, quote or line.")
         delay(300)
         val pos = v.position.value
         return ok().put("tab", doc.id).put("page", pos.page + 1).put("headingPath", JSONArray(pos.headingPath))
@@ -428,7 +476,7 @@ object Tools {
         val doc = doc(args.optString("file"), grant, touched)
         val v = viewer(doc)
         val page = pageArg(args)?.also { checkPage(v, it) }
-        val all = v.text(page)
+        val all = textOf(doc, v, page)
         val offset = args.optInt("offset", 0).coerceIn(0, all.length)
         val end = minOf(all.length, offset + TEXT_CAP)
         val o = ok().put("tab", doc.id).put("pageCount", v.pageCount.value ?: JSONObject.NULL)
@@ -443,6 +491,10 @@ object Tools {
         touched += "\"$q\""
         val limit = args.optInt("limit", 50).coerceIn(1, 1000)
         val v = viewer(doc)
+        if (!ready(v)) {
+            if (!isSource(doc)) throw ToolError("timeout", "The document did not finish loading in time.")
+            return searchSource(doc, v, q, args.optBoolean("case", false), limit)
+        }
         val results = withTimeoutOrNull(30_000) {
             v.search(q, args.optBoolean("case", false)).first { it.done || it.results.size >= limit }.results
         } ?: throw ToolError("timeout", "The search did not finish in time.")
@@ -451,6 +503,22 @@ object Tools {
             JSONObject().put("page", r.page?.let { it + 1 } ?: JSONObject.NULL).put("heading", r.heading ?: JSONObject.NULL)
                 .put("context", r.context).put("match", r.context.substring(r.matchStart.coerceIn(0, r.context.length), r.matchEnd.coerceIn(0, r.context.length)))
         })).put("count", minOf(results.size, limit))
+    }
+
+    /** search on a Markdown/text file whose tab has not been shown: by source line. */
+    private suspend fun searchSource(doc: OpenDoc, v: DocViewer, q: String, case: Boolean, limit: Int): JSONObject {
+        val lines = withContext(Dispatchers.IO) { doc.file.readLines() }
+        val re = Regex(Regex.escape(q), if (case) emptySet() else setOf(RegexOption.IGNORE_CASE))
+        val out = JSONArray()
+        loop@ for ((i, line) in lines.withIndex()) {
+            for (m in re.findAll(line)) {
+                if (out.length() >= limit) break@loop
+                out.put(JSONObject().put("page", JSONObject.NULL).put("line", i + 1)
+                    .put("heading", headingPathAt(doc, v, i + 1).lastOrNull() ?: JSONObject.NULL)
+                    .put("context", line.trim()).put("match", m.value))
+            }
+        }
+        return ok().put("tab", doc.id).put("matches", out).put("count", out.length())
     }
 
     /** Outline items with their heading paths. */
@@ -466,7 +534,7 @@ object Tools {
     private suspend fun headings(args: JSONObject, grant: Grant, touched: MutableList<String>): JSONObject {
         val doc = doc(args.optString("file"), grant, touched)
         val v = viewer(doc)
-        val items = withPaths(v.outline.value)
+        val items = withPaths(outlineOf(doc, v))
         val counts = items.groupingBy { it.first.title.lowercase() }.eachCount()
         return ok().put("tab", doc.id).put("headings", JSONArray(items.map { (h, path) ->
             JSONObject().put("level", h.level).put("title", h.title).put("path", path.joinToString(" › "))
@@ -480,8 +548,8 @@ object Tools {
     private fun norm(s: String) = s.replace(Regex("[*_`#]"), "").replace(Regex("\\s+"), " ").trim()
 
     /** The desktop's heading match: exact, any case, start, part, slug; a path with › or > names one. */
-    private fun matchHeading(v: DocViewer, query: String): OutlineItem {
-        val items = withPaths(v.outline.value)
+    private suspend fun matchHeading(doc: OpenDoc, v: DocViewer, query: String): OutlineItem {
+        val items = withPaths(outlineOf(doc, v))
         if (items.isEmpty()) throw ToolError("heading-not-found", "The document has no headings.")
         val parts = query.split('›', '>').map { norm(it) }.filter { it.isNotEmpty() }
         val q = parts.lastOrNull() ?: throw ToolError("usage", "Give a heading.")
@@ -522,10 +590,13 @@ object Tools {
     private suspend fun screenshot(args: JSONObject, grant: Grant, touched: MutableList<String>): ToolResult {
         val doc = doc(args.optString("file"), grant, touched)
         val v = viewer(doc)
+        if (!ready(v)) throw ToolError("not-open", "This document is drawn only once it is shown: open it with front true first.")
         val page = pageArg(args) ?: v.position.value.page
         checkPage(v, page)
         val width = args.optInt("width", 1200).coerceIn(100, 2400)
-        var bmp = v.renderPage(page, width) ?: throw ToolError("failed", "That page could not be drawn.")
+        var bmp = v.renderPage(page, width) ?: throw ToolError("failed",
+            if (doc.ref.kind == DocKind.PDF) "That page could not be drawn."
+            else "This document is drawn only while it is on the screen: open it with front true, then try again.")
         val region = args.optString("region").takeIf { it.isNotBlank() }
         if (region != null) {
             val session = pdfSession(doc)
@@ -580,8 +651,8 @@ object Tools {
             "quote" -> quoteAnchor(doc, v, args.getString("quote"), args.optInt("occurrence", 0))
             "line" -> lineAnchor(doc, v, args.getInt("line"))
             else -> {
-                val h = matchHeading(v, args.getString("heading"))
-                val path = withPaths(v.outline.value).first { it.first === h }.second
+                val h = matchHeading(doc, v, args.getString("heading"))
+                val path = withPaths(outlineOf(doc, v)).first { it.first.title == h.title && it.first.target == h.target }.second
                 when (val t = h.target) {
                     is DocTarget.Line -> DocSelection(text = h.title, line = t.line, headingPath = path)
                     else -> DocSelection(text = if (doc.ref.kind == DocKind.PDF) "" else h.title, page = h.page, headingPath = path)
@@ -626,14 +697,14 @@ object Tools {
             val (page, rects) = hits[i]
             return DocSelection(text = quote, page = page, quads = rects)
         }
-        val shown = v.text(null)
+        val shown = textOf(doc, v, null)
         val idx = Regex(Regex.escape(quote), RegexOption.IGNORE_CASE).findAll(shown).map { it.range.first }.toList()
         val i = pickOne(idx.size, occurrence) {
             JSONArray(idx.map { JSONObject().put("context", shown.substring(maxOf(0, it - 40), minOf(shown.length, it + quote.length + 40))) })
         }
         val at = idx[i]
         val line = sourceLineOf(doc, quote, i)
-        return DocSelection(text = shown.substring(at, at + quote.length), line = line, headingPath = headingPathAt(v, line),
+        return DocSelection(text = shown.substring(at, at + quote.length), line = line, headingPath = headingPathAt(doc, v, line),
             contextBefore = shown.substring(maxOf(0, at - 60), at), contextAfter = shown.substring(at + quote.length, minOf(shown.length, at + quote.length + 60)))
     }
 
@@ -645,12 +716,12 @@ object Tools {
         return hits.getOrNull(n) ?: hits.firstOrNull()
     }
 
-    private fun headingPathAt(v: DocViewer, line: Int?): List<String> {
+    private suspend fun headingPathAt(doc: OpenDoc, v: DocViewer, line: Int?): List<String> {
         if (line == null) return emptyList()
-        return withPaths(v.outline.value).lastOrNull { (h, _) -> ((h.target as? DocTarget.Line)?.line ?: Int.MAX_VALUE) <= line }?.second ?: emptyList()
+        return withPaths(outlineOf(doc, v)).lastOrNull { (h, _) -> ((h.target as? DocTarget.Line)?.line ?: Int.MAX_VALUE) <= line }?.second ?: emptyList()
     }
 
-    private fun lineAnchor(doc: OpenDoc, v: DocViewer, line: Int): DocSelection {
+    private suspend fun lineAnchor(doc: OpenDoc, v: DocViewer, line: Int): DocSelection {
         if (doc.ref.kind == DocKind.PDF) throw ToolError("unsupported", "line is for Markdown and text; on a PDF use quote or page.")
         val lines = doc.file.readLines()
         if (line < 1 || line > lines.size) throw ToolError("line-out-of-range", "The document has ${lines.size} lines.")
@@ -658,7 +729,7 @@ object Tools {
         if (words.isBlank() || words.trim('|', '-', ':', ' ').isEmpty() || lines[line - 1].trimStart().startsWith("```")) {
             throw ToolError("line-out-of-range", "Line $line has no words to comment on.")
         }
-        return DocSelection(text = words, line = line, headingPath = headingPathAt(v, line))
+        return DocSelection(text = words, line = line, headingPath = headingPathAt(doc, v, line))
     }
 
     private suspend fun findComment(doc: OpenDoc, id: String): Comment =

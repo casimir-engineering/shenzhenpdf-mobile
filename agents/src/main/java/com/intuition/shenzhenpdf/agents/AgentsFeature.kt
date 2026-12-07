@@ -8,7 +8,9 @@ import com.intuition.shenzhenpdf.core.feature.Feature
 import com.intuition.shenzhenpdf.core.feature.Order
 import com.intuition.shenzhenpdf.core.feature.Overlay
 import com.intuition.shenzhenpdf.core.feature.SettingsPage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -21,6 +23,9 @@ object AgentsFeature : Feature {
 
     override fun onStart(app: AppGraph) {
         Store.init(app.context)
+        // Same as [Service] (idempotent), in case the shell has not started services: AI access the person turned on
+        // must come back after the app restarts.
+        app.scope.launch { delay(1500); AiAccess.start(app.context) }
     }
 
     override fun settingsPages() = listOf(
