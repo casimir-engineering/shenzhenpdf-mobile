@@ -304,6 +304,8 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
             )
             val r = o.getJSONObject("rect")
             val w = web ?: return
+            // Selection scrolled out of sight: keep it, hide the menu until it is back.
+            if (r.getDouble("bottom") < 0 || r.getDouble("top") > o.getDouble("vh")) { anchor.value = null; return }
             val scale = w.width / o.getDouble("vw").coerceAtLeast(1.0)
             anchor.value = SelectionAnchor(
                 Rect(
