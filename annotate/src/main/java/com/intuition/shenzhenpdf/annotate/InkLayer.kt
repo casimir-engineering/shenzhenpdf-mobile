@@ -3,6 +3,7 @@ package com.intuition.shenzhenpdf.annotate
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -22,7 +23,11 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import com.intuition.shenzhenpdf.core.AppGraph
 import com.intuition.shenzhenpdf.core.settings.CoreSettings
 import com.intuition.shenzhenpdf.pdf.PageOverlayScope
@@ -51,9 +56,15 @@ internal fun PageOverlayScope.InkLayer() {
     var eraserAt by remember { mutableStateOf<Offset?>(null) }
     var textAt by remember { mutableStateOf<Offset?>(null) }
 
+    DisposableEffect(page) { onDispose { st.setPageBox(page, null) } }
+
     Canvas(
         Modifier
             .fillMaxSize()
+            .onGloballyPositioned { c ->
+                val o = c.positionInRoot()
+                st.setPageBox(page, PageBox(o.x, o.y, c.size.width.toFloat(), c.size.height.toFloat(), scale))
+            }
             .pointerInput(tool, withFinger, scale, page) {
                 awaitPointerEventScope {
                     while (true) {

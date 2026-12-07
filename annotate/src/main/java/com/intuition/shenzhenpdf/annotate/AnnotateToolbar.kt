@@ -40,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -63,8 +65,16 @@ internal fun AnnotateToolbar(doc: OpenDoc) {
     val canUndo by st.canUndo.collectAsState()
     val canRedo by st.canRedo.collectAsState()
 
+    if (Boox.isOnyx) BooxRawDrawing(st)
     Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+        Modifier
+            .onGloballyPositioned { c ->
+                // The tool bar is not for drawing on (Boox raw drawing would otherwise draw under it).
+                val b = c.boundsInRoot()
+                st.excludeRects.clear()
+                st.excludeRects += android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+            }
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for ((t, icon, label) in tools) {

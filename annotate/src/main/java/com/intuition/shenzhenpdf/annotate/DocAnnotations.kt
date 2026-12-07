@@ -37,6 +37,19 @@ class DocAnnotations(val doc: OpenDoc) {
     val canUndo = MutableStateFlow(false)
     val canRedo = MutableStateFlow(false)
 
+    /** Where each visible page is in the host view (Boox raw drawing maps pen points with it). */
+    val pageBoxes = ConcurrentHashMap<Int, PageBox>()
+    val pageBoxesVersion = MutableStateFlow(0)
+    /** Areas over the pages that are not for drawing (the tool bar). */
+    val excludeRects: MutableList<android.graphics.Rect> = java.util.concurrent.CopyOnWriteArrayList()
+
+    fun setPageBox(page: Int, box: PageBox?) {
+        val old = pageBoxes[page]
+        if (old == box) return
+        if (box == null) pageBoxes.remove(page) else pageBoxes[page] = box
+        pageBoxesVersion.value++
+    }
+
     /** Uptime of the last stylus event anywhere on this document (palm rejection). */
     @Volatile var lastStylus = 0L
     fun stylusSeen() { lastStylus = SystemClock.uptimeMillis() }
