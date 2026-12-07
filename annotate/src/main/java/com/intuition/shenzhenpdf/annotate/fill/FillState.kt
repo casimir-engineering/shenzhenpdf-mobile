@@ -29,6 +29,8 @@ data class Field(
     val page: Int,
     val index: Int,
     val name: String,
+    /** What the person sees in the field bar: the field's tooltip, else its name made readable; null if none. */
+    val label: String?,
     val type: Int,
     val rect: FloatArray,
     val value: String,
@@ -61,7 +63,9 @@ class FillState(val doc: OpenDoc) {
     /** Signature/initials pad to show, and where to put the result (page, x, y), or null to only save it. */
     val pad = MutableStateFlow<PadRequest?>(null)
 
-    class PadRequest(val initials: Boolean, val page: Int?, val x: Float, val y: Float, val box: FloatArray? = null)
+    class PadRequest(
+        val initials: Boolean, val page: Int?, val x: Float, val y: Float, val box: FloatArray? = null, val pageWidth: Float = 612f,
+    )
 
     init {
         ann.onUndoRedo = { page -> refreshPlaced(page); loadFields(page) }
@@ -96,8 +100,26 @@ class FillState(val doc: OpenDoc) {
     fun allFields(): List<Field> = fields.keys.sorted().flatMap { fields[it].orEmpty() }
         .filter { !it.readOnly && (it.isText || it.isChoice || it.isToggle) }
 
+    /** The fields the field bar steps through (ones you type in or choose from), in page order. */
+    fun typedFields(): List<Field> = fields.keys.sorted().flatMap { fields[it].orEmpty() }
+        .filter { !it.readOnly && (it.isText || it.isChoice) }
+
+    @Volatile private var allLoaded = false
+
+    /** Reads the fields of every page (up to 300), so the field bar can count and step across pages. */
+    fun loadAll() {
+        if (allLoaded) return
+        allLoaded = true
+        val s = PdfSessions.of(doc) ?: return
+        AppGraph.scope.launch {
+            val all = s.usePdf { pdf -> (0 until minOf(pdf.countPages(), 300)).associateWith { readFields(pdf, it) } } ?: return@launch
+            withContext(Dispatchers.Main) { for ((p, l) in all) if (p !in fields) fields[p] = l }
+        }
+    }
+
     fun startEditing(f: Field) {
         selected.value = null
+        loadAll()
         editing.value = f
     }
 
@@ -130,7 +152,7 @@ class FillState(val doc: OpenDoc) {
 
     /** Moves to the next (or previous) fillable field, across pages. */
     fun step(from: Field, forward: Boolean) {
-        val all = allFields()
+        val all = typedFields()
         val i = all.indexOfFirst { it.page == from.page && it.index == from.index }
         val next = all.getOrNull(if (forward) i + 1 else i - 1)
         editing.value = null
@@ -148,7 +170,7 @@ class FillState(val doc: OpenDoc) {
     // ---- placing ------------------------------------------------------------------------------------------------
 
     /** Places the current tool's item at (x, y) on [page]; true if something was placed (or asked for). */
-    fun placeAt(page: Int, x: Float, y: Float, typed: String? = null): Boolean {
+    fun placeAt(page: Int, x: Float, y: Float, typed: String? = null, pageWidth: Float = 612f): Boolean {
         val t = tool.value ?: return false
         val s = PdfSessions.of(doc) ?: return false
         when (t) {
@@ -185,17 +207,18 @@ class FillState(val doc: OpenDoc) {
             FillTool.SIGNATURE, FillTool.INITIALS -> {
                 val initials = t == FillTool.INITIALS
                 val png = Signatures.png(initials)
-                if (png == null) { pad.value = PadRequest(initials, page, x, y); return true }
-                placePicture(page, x, y, png, initials)
+                if (png == null) { pad.value = PadRequest(initials, page, x, y, pageWidth = pageWidth); return true }
+                placePicture(page, x, y, png, initials, pageWidth = pageWidth)
             }
         }
         return true
     }
 
-    fun placePicture(page: Int, x: Float, y: Float, png: ByteArray, initials: Boolean, box: FloatArray? = null) {
+    /** Places a signature (40 % of the page width) or initials (15 %) centred on (x, y), or fitted in [box]. */
+    fun placePicture(page: Int, x: Float, y: Float, png: ByteArray, initials: Boolean, box: FloatArray? = null, pageWidth: Float = 612f) {
         val (iw, ih) = Signatures.size(png)
         val r = if (box != null) fit(iw, ih, box) else {
-            val w = if (initials) 60f else 160f
+            val w = pageWidth * if (initials) 0.15f else 0.4f
             val h = w * ih / iw.coerceAtLeast(1)
             floatArrayOf(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
         }
@@ -214,6 +237,13 @@ class FillState(val doc: OpenDoc) {
     private fun addPlaced(p: Placed) {
         placed[p.page] = placed[p.page].orEmpty() + p
         selected.value = p
+    }
+
+    /** Removes something placed this session (its ✕ handle); undoable. */
+    fun remove(p: Placed) {
+        ann.delete(p.page, p.name)
+        placed[p.page] = placed[p.page].orEmpty().filter { it.name != p.name }
+        if (selected.value?.name == p.name) selected.value = null
     }
 
     fun move(p: Placed, to: FloatArray) {
@@ -261,6 +291,36 @@ class FillState(val doc: OpenDoc) {
             return false
         }
 
+        /** The field's tooltip (/TU, inherited), else its name made readable ("companyName[0]" → "Company name"). */
+        private fun labelOf(w: PDFWidget): String? {
+            runCatching {
+                var o = w.getObject()
+                repeat(8) {
+                    val tu = o.get("TU")
+                    if (tu.isString && tu.asString().isNotBlank()) return tu.asString().trim()
+                    o = o.get("Parent")
+                    if (o.isNull) return@runCatching
+                }
+            }
+            return readable(runCatching { w.name }.getOrNull().orEmpty())
+        }
+
+        internal fun readable(raw: String): String? {
+            var s = raw.substringAfterLast('.').replace(Regex("\\[\\d+]"), "")
+            s = s.replace('_', ' ').replace('-', ' ').replace(Regex("([a-z])([A-Z])"), "$1 $2").trim().replace(Regex("\\s+"), " ")
+            if (s.isEmpty()) return null
+            // Names a form tool made up say nothing to the person.
+            if (Regex("(?i)^(text|field|text ?field|check ?box|untitled|fill|combo ?box|list ?box|dropdown)\\s*\\d*$").matches(s)) return null
+            val words = s.split(' ')
+            return words.mapIndexed { i, w ->
+                when {
+                    w.length > 1 && w.all { it.isUpperCase() || it.isDigit() } -> w
+                    i == 0 -> w.lowercase().replaceFirstChar { it.uppercase() }
+                    else -> w.lowercase()
+                }
+            }.joinToString(" ")
+        }
+
         internal fun readFields(pdf: PDFDocument, page: Int): List<Field> {
             val p = pdf.loadPage(page) as PDFPage
             try {
@@ -269,6 +329,7 @@ class FillState(val doc: OpenDoc) {
                     Field(
                         page = page, index = i,
                         name = runCatching { w.name }.getOrNull().orEmpty(),
+                        label = labelOf(w),
                         type = w.fieldType,
                         rect = floatArrayOf(r.x0, r.y0, r.x1, r.y1),
                         value = runCatching { w.value }.getOrNull().orEmpty(),

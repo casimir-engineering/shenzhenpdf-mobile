@@ -96,6 +96,7 @@ import com.intuition.shenzhenpdf.core.doc.OpenDoc
 import com.intuition.shenzhenpdf.core.feature.LocalNavigator
 import com.intuition.shenzhenpdf.core.ui.LocalEink
 import com.intuition.shenzhenpdf.core.ui.LocalSzPdf
+import kotlin.math.abs
 
 /** Phone or tablet: tablets (≥ 600 dp wide) get one strip with everything inline, phones a bar and a tray. */
 @Composable
@@ -401,9 +402,12 @@ private fun Colours(st: DocAnnotations, slot: Slot, pen: Int, hl: Int) {
 
 /** A 32 dp colour in a 48 target; the chosen one has a 2 dp ring 2 dp out (e-ink: every swatch ringed, chosen checked). */
 @Composable
-internal fun ColourSwatch(color: Int, selected: Boolean, onClick: () -> Unit) {
+internal fun ColourSwatch(color: Int, selected: Boolean, against: Color = LocalSzPdf.current.dialog, onClick: () -> Unit) {
     val eink = LocalEink.current
     val ring = MaterialTheme.colorScheme.onSurface
+    // A colour close to what is behind it (black on the dark theme) gets a hairline so it can be seen.
+    val faint = abs(Color(color).luminance() - against.luminance()) < 0.08f
+    val hair = MaterialTheme.colorScheme.outline
     Box(
         Modifier
             .size(48.dp)
@@ -418,6 +422,7 @@ internal fun ColourSwatch(color: Int, selected: Boolean, onClick: () -> Unit) {
         Canvas(Modifier.size(40.dp)) {
             val r = 16.dp.toPx()
             drawCircle(Color(color), r)
+            if (faint && !eink) drawCircle(hair, r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
             if (eink) drawCircle(Color.Black, r - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
             else if (selected) drawCircle(ring, r + 3.dp.toPx(), style = Stroke(2.dp.toPx()))
         }
