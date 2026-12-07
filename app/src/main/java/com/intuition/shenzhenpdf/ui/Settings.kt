@@ -46,6 +46,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.intuition.shenzhenpdf.AppSettings
 import com.intuition.shenzhenpdf.BuildConfig
 import com.intuition.shenzhenpdf.core.AppGraph
+import com.intuition.shenzhenpdf.core.feature.Order
 import com.intuition.shenzhenpdf.core.settings.CoreSettings
 import com.intuition.shenzhenpdf.core.settings.Setting
 import com.intuition.shenzhenpdf.docs.AppDocFiles
@@ -112,6 +113,10 @@ fun SettingsList(state: ShellState) {
                 headlineContent = { Text("Keep the screen on while reading") },
                 trailingContent = { Switch(keepOn, { set(AppSettings.keepScreenOn, it) }) },
             )
+        }
+        // Reading-related pages of features (PDF pages, Markdown and text, Annotate…) sit with Reading.
+        items(pages.filter { it.order < Order.LATE }, key = { it.id }) { p -> FeaturePageRow(state, p) }
+        item {
             Header("Documents")
             ListItem(
                 colors = colors, modifier = Modifier.clickable { requestAllFilesAccess(state.activity) },
@@ -124,17 +129,9 @@ fun SettingsList(state: ShellState) {
                 },
                 trailingContent = { Switch(allFiles, { requestAllFilesAccess(state.activity) }) },
             )
-            if (pages.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            if (pages.any { it.order >= Order.LATE }) HorizontalDivider(Modifier.padding(vertical = 8.dp))
         }
-        items(pages, key = { it.id }) { p ->
-            ListItem(
-                colors = colors,
-                modifier = Modifier.clickable { state.openSettings(p.id) },
-                leadingContent = p.icon?.let { { Icon(it, contentDescription = null) } },
-                headlineContent = { Text(p.title) },
-                supportingContent = p.summary?.let { { Text(it) } },
-            )
-        }
+        items(pages.filter { it.order >= Order.LATE }, key = { it.id }) { p -> FeaturePageRow(state, p) }
         item {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             @Suppress("UNUSED_EXPRESSION") tick
@@ -191,6 +188,17 @@ fun SettingsList(state: ShellState) {
             confirmButton = {},
         )
     }
+}
+
+@Composable
+private fun FeaturePageRow(state: ShellState, p: com.intuition.shenzhenpdf.core.feature.SettingsPage) {
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.clickable { state.openSettings(p.id) },
+        leadingContent = p.icon?.let { { Icon(it, contentDescription = null) } },
+        headlineContent = { Text(p.title) },
+        supportingContent = p.summary?.let { { Text(it) } },
+    )
 }
 
 @Composable

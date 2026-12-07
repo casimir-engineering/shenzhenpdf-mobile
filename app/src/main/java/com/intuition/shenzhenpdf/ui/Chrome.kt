@@ -126,8 +126,9 @@ fun TabStrip(state: ShellState, tabs: List<OpenDoc>, layout: PaneLayout) {
 @Composable
 fun DocToolbar(state: ShellState, doc: OpenDoc) {
     val modes = remember(doc.id) { AppGraph.features.docModes().filter { doc.ref.kind in it.kinds } }
-    val actions = remember(doc.id) { AppGraph.features.docActions().filter { runCatching { it.isAvailable(doc) }.getOrDefault(false) } }
-    val panels = remember(doc.id) { AppGraph.features.sidePanels().filter { runCatching { it.available(doc) }.getOrDefault(false) } }
+    val tick = docTick(state, doc)
+    val actions = remember(doc.id, tick) { AppGraph.features.docActions().filter { runCatching { it.isAvailable(doc) }.getOrDefault(false) } }
+    val panels = remember(doc.id, tick) { AppGraph.features.sidePanels().filter { runCatching { it.available(doc) }.getOrDefault(false) } }
     val mode by doc.mode.collectAsState()
     var overflow by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.surface) {
@@ -204,7 +205,8 @@ fun DocToolbar(state: ShellState, doc: OpenDoc) {
 /** Panels the left pane / sheet can show for [doc]: the shell's Documents panel first, then features'. */
 @Composable
 fun availablePanels(doc: OpenDoc?): List<PanelEntry> {
-    val features = remember(doc?.id) { AppGraph.features.sidePanels().filter { runCatching { it.available(doc) }.getOrDefault(false) } }
+    val tick = docTick(null, doc)
+    val features = remember(doc?.id, tick) { AppGraph.features.sidePanels().filter { runCatching { it.available(doc) }.getOrDefault(false) } }
     return listOf(PanelEntry(PANEL_DOCUMENTS, "Documents", Icons.Rounded.FolderOpen, null)) +
         features.map { PanelEntry(it.id, it.title, it.icon, it) }
 }
@@ -348,4 +350,22 @@ fun folderOf(ref: com.intuition.shenzhenpdf.core.doc.DocRef): String? {
     val parent = java.io.File(p).parentFile ?: return null
     val root = android.os.Environment.getExternalStorageDirectory().absolutePath
     return if (parent.absolutePath == root) "Phone storage" else parent.name
+}
+
+/**
+ * Changes whenever what features base their availability on may have changed: the viewer finished loading, its
+ * outline or page count arrived, the file was rewritten, the mode changed. Panels and actions are re-checked then.
+ */
+@Composable
+fun docTick(@Suppress("UNUSED_PARAMETER") state: ShellState?, doc: OpenDoc?): Int {
+    if (doc == null) return 0
+    return androidx.compose.runtime.key(doc.id) {
+        val viewer = remember { AppGraph.workspace.viewer(doc) }
+        val vs = viewer?.state?.collectAsState()?.value
+        val outline = viewer?.outline?.collectAsState()?.value
+        val pages = viewer?.pageCount?.collectAsState()?.value
+        val rev by doc.revision.collectAsState()
+        val mode by doc.mode.collectAsState()
+        java.util.Objects.hash(vs, outline?.size, pages, rev, mode)
+    }
 }

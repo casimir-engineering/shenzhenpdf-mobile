@@ -102,6 +102,22 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
         newTab: Boolean,
         inOtherPane: Boolean,
         background: Boolean,
+    ): OpenDoc = openLock.withLock {
+        // One open at a time, after the last session is back: the same document asked for twice at once (an intent
+        // delivered to onCreate and onNewIntent, a double tap) then finds the first tab instead of making a second.
+        withContext(Dispatchers.Main) { restore() }
+        openLocked(uri, target, newTab, inOtherPane, background)
+    }
+
+    private val openLock = Mutex()
+    private val restoreDone = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    private suspend fun openLocked(
+        uri: Uri,
+        target: DocTarget?,
+        newTab: Boolean,
+        inOtherPane: Boolean,
+        background: Boolean,
     ): OpenDoc {
         val ref = files.resolve(uri)
         if (!newTab) {
@@ -350,10 +366,14 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
 
     private var restored = false
 
-    /** Brings back the tabs, split and places of the last session. Main thread, once. */
+    /** Brings back the tabs, split and places of the last session. Main thread, once; later calls wait for it. */
     suspend fun restore() {
-        if (restored) return
+        if (restored) { restoreDone.await(); return }
         restored = true
+        try { restoreOnce() } finally { restoreDone.complete(Unit) }
+    }
+
+    private suspend fun restoreOnce() {
         val o = withContext(Dispatchers.IO) { runCatching { JSONObject(sessionFile.readText()) }.getOrNull() } ?: return
         val arr = o.optJSONArray("tabs") ?: return
         val docs = mutableListOf<Pair<OpenDoc, String>>()
@@ -369,7 +389,7 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
             docs += OpenDoc(id, ref, file) to t.optString("resume")
         }
         if (docs.isEmpty()) return
-        _tabs.value = docs.map { it.first }
+        _tabs.value = docs.map { it.first } + _tabs.value.filter { t -> docs.none { it.first.ref.key == t.ref.key } }
         docs.forEach { (d, r) -> viewerFor(d); if (r.isNotEmpty()) { resumes[d.id] = r; goToWhenReady(d, DocTarget.Resume(r)) } }
         val ids = docs.map { it.first.id }.toSet()
         val first = o.optString("first").takeIf { it in ids }
