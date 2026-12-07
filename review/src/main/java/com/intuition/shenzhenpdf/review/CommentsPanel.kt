@@ -110,7 +110,7 @@ internal fun CommentsPanel(doc: OpenDoc?) {
             if (unplaced.isNotEmpty()) {
                 item(key = "unplaced") {
                     Text(
-                        "Words no longer in the document",
+                        "On words no longer in the document",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),

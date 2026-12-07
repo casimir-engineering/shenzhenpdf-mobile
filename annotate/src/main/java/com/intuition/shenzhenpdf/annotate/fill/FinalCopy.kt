@@ -45,7 +45,7 @@ object SaveFinalCopy : DocAction {
                 val (file, beside) = out
                 val share = { share(context, file) }
                 if (beside) context.navigator.showMessage("Saved ${file.name}", "Share", share)
-                else context.navigator.showMessage("Final copy ready", "Share", share)
+                else context.navigator.showMessage("Share the final copy to keep it", "Share", share)
             }
         }
     }

@@ -124,8 +124,8 @@ class PanelBridge(private val web: WebView, val label: String) {
     }
 
     private fun stage(name: String, bytes: ByteArray): String {
-        require(name.isNotEmpty() && !name.startsWith(".") && name.length <= 200 && name.none { it == '/' || it == '\\' || it == '\u0000' }) { "Invalid name" }
-        require(bytes.size <= 250_000_000) { "Too large" }
+        require(name.isNotEmpty() && !name.startsWith(".") && name.length <= 200 && name.none { it == '/' || it == '\\' || it == '\u0000' }) { "This file name can't be used." }
+        require(bytes.size <= 250_000_000) { "Files over 250 MB can't be sent." }
         val file = File(FriendsHost.newOutgoingFolder(), name)
         file.writeBytes(bytes)
         return file.absolutePath

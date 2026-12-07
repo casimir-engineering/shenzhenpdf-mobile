@@ -183,7 +183,7 @@ fun HomeScreen(state: ShellState) {
                         item(key = "device-access") {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                                 Text(
-                                    "PDFs and Markdown files on this phone show up here.",
+                                    "PDFs and Markdown files on this ${deviceWord()} show up here.",
                                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 OutlinedButton(onClick = { requestAllFilesAccess(state.activity) }, modifier = Modifier.padding(top = 12.dp)) { Text("Show my documents") }
@@ -197,7 +197,7 @@ fun HomeScreen(state: ShellState) {
                         }
                         if (device != null && docs.isEmpty()) item(key = "device-empty") {
                             Text(
-                                "No PDF or Markdown files on this phone yet.", style = MaterialTheme.typography.bodyMedium,
+                                "No PDF or Markdown files on this ${deviceWord()} yet.", style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )

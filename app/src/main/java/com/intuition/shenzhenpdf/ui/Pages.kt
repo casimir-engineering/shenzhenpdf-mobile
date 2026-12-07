@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,24 +94,39 @@ fun FirstRunScreen(state: ShellState) {
         Column(Modifier.weight(1f).widthIn(max = 480.dp), verticalArrangement = Arrangement.Center) {
             Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(24.dp))
-            Text("See all your documents", style = MaterialTheme.typography.headlineSmall)
+            Text("Open your documents where they are", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(12.dp))
             Text(
                 buildAnnotatedString {
-                    append("Allow access to all files and ShenzhenPDF lists every PDF and Markdown file on this device, " +
-                        "and keeps comments and versions next to your documents. On the next screen, turn on ")
+                    append("To show the PDFs and Markdown files on this ${deviceWord()} and keep their comments beside them, " +
+                        "Android needs your permission. On the next screen, turn on ")
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Allow access to manage all files") }
                     append(".")
                 },
                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Without it you can still open documents shared from other apps, or pick one with the folder button.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.height(24.dp))
+            FirstRunRow(Icons.Rounded.Bolt, "Opens in a blink, even 2,000 pages")
+            FirstRunRow(Icons.Outlined.ChatBubbleOutline, "Comments and versions that open on your computer too")
+            FirstRunRow(Icons.Rounded.Lock, "Nothing leaves this ${deviceWord()} unless you send it")
         }
-        Button(onClick = { done(); requestAllFilesAccess(state.activity) }, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) { Text("Continue") }
-        TextButton(onClick = { done() }, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) { Text("Not now") }
+        Row(Modifier.widthIn(max = 480.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = { done() }, modifier = Modifier.weight(1f)) { Text("Not now") }
+            Button(onClick = { done(); requestAllFilesAccess(state.activity) }, modifier = Modifier.weight(1f)) { Text("Continue") }
+        }
     }
 }
+
+@Composable
+private fun FirstRunRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** "phone" or "tablet", for text that names the device in the reader's hands. */
+@Composable
+fun deviceWord(): String =
+    if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600) "tablet" else "phone"

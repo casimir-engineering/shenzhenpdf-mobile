@@ -215,7 +215,7 @@ private fun SheetContent(req: ApprovalRequest, shown: Boolean, onDeny: () -> Uni
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(req.how, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                if (!req.nameChecked) Text("The name is the one it gave.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                if (!req.nameChecked) Text("ShenzhenPDF can't confirm this name.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 req.warning?.let {
                     Spacer(Modifier.height(4.dp))
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = cautionColor, fontWeight = FontWeight.Medium)

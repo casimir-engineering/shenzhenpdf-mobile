@@ -157,7 +157,7 @@ private fun CommentSheetHost() {
                 runCatching { AppGraph.workspace.viewer(r.doc)?.clearSelection() }
                 Review.composing.value = null
             } catch (t: Throwable) {
-                error = "Your comment couldn't be saved. " + (t.message ?: "")
+                error = "Your comment couldn't be saved. " + ((t as? IllegalStateException ?: t as? IllegalArgumentException)?.message ?: "")
                 busy = false
             }
         }

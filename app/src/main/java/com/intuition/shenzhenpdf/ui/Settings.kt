@@ -90,6 +90,7 @@ fun SettingsList(state: ShellState) {
     val colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
     LazyColumn {
         item {
+            Header("You")
             ListItem(
                 colors = colors, modifier = Modifier.clickable { editName = true },
                 headlineContent = { Text("Your name") },
@@ -99,18 +100,12 @@ fun SettingsList(state: ShellState) {
             ListItem(
                 colors = colors, modifier = Modifier.clickable { pickTheme = true },
                 headlineContent = { Text("Theme") },
-                supportingContent = { Text(themeLabel(theme)) },
-            )
-            ListItem(
-                colors = colors, modifier = Modifier.clickable { set(CoreSettings.einkMode, !eink) },
-                headlineContent = { Text("E-ink screen") },
-                supportingContent = { Text("Black and white, no animations") },
-                trailingContent = { Switch(eink, { set(CoreSettings.einkMode, it) }) },
+                supportingContent = { Text(if (eink) themeLabel("eink") else themeLabel(theme)) },
             )
             Header("Reading")
             ListItem(
                 colors = colors, modifier = Modifier.clickable { set(AppSettings.keepScreenOn, !keepOn) },
-                headlineContent = { Text("Keep the screen on while reading") },
+                headlineContent = { Text("Keep screen on") },
                 trailingContent = { Switch(keepOn, { set(AppSettings.keepScreenOn, it) }) },
             )
         }
@@ -120,14 +115,9 @@ fun SettingsList(state: ShellState) {
             Header("Documents")
             ListItem(
                 colors = colors, modifier = Modifier.clickable { requestAllFilesAccess(state.activity) },
-                headlineContent = { Text("Access to all files") },
-                supportingContent = {
-                    Text(
-                        if (allFiles) "On: documents open where they are, with their comments and versions beside them"
-                        else "Off: documents from other apps open as copies kept in ShenzhenPDF",
-                    )
-                },
-                trailingContent = { Switch(allFiles, { requestAllFilesAccess(state.activity) }) },
+                headlineContent = { Text("All files access") },
+                supportingContent = { Text(if (allFiles) "On" else "Off: comments made here don't travel with the file") },
+                trailingContent = if (allFiles) null else { { TextButton(onClick = { requestAllFilesAccess(state.activity) }) { Text("Turn on") } } },
             )
             if (pages.any { it.order >= Order.LATE }) HorizontalDivider(Modifier.padding(vertical = 8.dp))
         }
@@ -174,12 +164,17 @@ fun SettingsList(state: ShellState) {
             title = { Text("Theme") },
             text = {
                 Column {
-                    listOf("system", "light", "dark").forEach { t ->
+                    listOf("system", "light", "dark", "eink").forEach { t ->
+                        val on = if (t == "eink") eink else !eink && theme == t
                         Row(
-                            Modifier.fillMaxWidth().selectable(theme == t) { set(CoreSettings.theme, t); pickTheme = false }.padding(vertical = 8.dp),
+                            Modifier.fillMaxWidth().selectable(on) {
+                                if (t == "eink") set(CoreSettings.einkMode, true)
+                                else { set(CoreSettings.einkMode, false); set(CoreSettings.theme, t) }
+                                pickTheme = false
+                            }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(theme == t, null)
+                            RadioButton(on, null)
                             Text(themeLabel(t), Modifier.padding(start = 12.dp))
                         }
                     }
@@ -204,12 +199,14 @@ private fun FeaturePageRow(state: ShellState, p: com.intuition.shenzhenpdf.core.
 @Composable
 private fun Header(text: String) {
     Text(
-        text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp),
     )
 }
 
-private fun themeLabel(t: String) = when (t) { "light" -> "Light"; "dark" -> "Dark"; else -> "Same as the system" }
+private fun themeLabel(t: String) = when (t) {
+    "light" -> "Light"; "dark" -> "Dark"; "eink" -> "E-ink: black and white, no animations"; else -> "Same as the system"
+}
 
 fun deviceName(context: android.content.Context): String =
     android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)

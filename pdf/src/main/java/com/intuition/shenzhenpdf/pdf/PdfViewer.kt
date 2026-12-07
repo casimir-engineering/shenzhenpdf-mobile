@@ -171,7 +171,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
     private suspend fun finishOpen() {
         val n = session.pageCount.value
         if (n == 0) {
-            _state.value = ViewerState.Failed("ShenzhenPDF can't open this file. It has no pages.")
+            _state.value = ViewerState.Failed("It has no pages.")
             return
         }
         val (w0, h0) = session.pageSize(0)
@@ -585,7 +585,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
 
     companion object {
         const val TAG = "PdfViewer"
-        const val CANT_OPEN = "ShenzhenPDF can't open this file. It may be damaged, or it isn't a PDF."
+        const val CANT_OPEN = "It may be damaged, or it isn't a PDF."
         private val ws = Regex("\\s+")
         /** Live viewers by tab id, for the side panels. */
         val live = ConcurrentHashMap<String, PdfViewer>()

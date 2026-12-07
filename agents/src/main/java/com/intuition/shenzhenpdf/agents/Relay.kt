@@ -200,7 +200,7 @@ object Relay {
             if (connector.label != "Other" && !shown.contains(connector.label, ignoreCase = true)) {
                 append(", using the link you made for ${connector.label}")
             }
-            if (!local && redirectHost.isNotEmpty() && host != null && !redirectHost.endsWith(host)) append(", then returns to $redirectHost")
+            if (!local && redirectHost.isNotEmpty() && host != null && !redirectHost.endsWith(host)) append(", passing access to $redirectHost")
         }
         val req = ApprovalRequest(
             id = pid, name = shown, nameChecked = host != null, how = how,

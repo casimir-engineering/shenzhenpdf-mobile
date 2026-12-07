@@ -212,7 +212,7 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
     private suspend fun loadSource(keepPlace: Boolean) {
         val text = withContext(Dispatchers.IO) {
             runCatching { readText(doc.file) }.getOrElse {
-                _state.value = ViewerState.Failed("ShenzhenPDF can't open this file.")
+                _state.value = ViewerState.Failed("")
                 return@withContext null
             }
         } ?: return
