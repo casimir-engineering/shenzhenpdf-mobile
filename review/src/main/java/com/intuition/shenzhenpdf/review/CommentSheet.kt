@@ -123,7 +123,10 @@ private fun CommentSheetHost() {
             text = {
                 OutlinedTextField(
                     value = typed, onValueChange = { typed = it }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
+                        if (typed.isNotBlank()) scope.launch { AppGraph.settings.set(CoreSettings.authorName, typed.trim()) }
+                    }),
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
