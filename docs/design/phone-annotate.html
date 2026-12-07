@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="sz.css"><title>Phone annotate</title></head>
+<body>
+<div class="frame"><div class="phone light" id="a1"></div><div class="caption">Draw: pen selected, its colours and widths open</div></div>
+<div class="frame"><div class="phone light" id="a2"></div><div class="caption">Fill &amp; Sign: form fields filled, the signature placed on its line</div></div>
+<div class="frame"><div class="phone eink" id="a3"></div><div class="caption">Draw on e-ink (Boox): no tray open</div></div>
+<script src="mock.js"></script>
+<script>
+const topBar = (fill) => `<div style="position:absolute;top:0;left:0;right:0">${STATUS}
+  <div class="topbar"><div class="ib on"><span class="ms">check</span></div>
+  <div style="flex:1;display:flex;justify-content:center"><div class="seg"><span class="${fill?'':'on'}">${fill?'':'<span class="ms s16">check</span>'}Draw</span><span class="${fill?'on':''}">${fill?'<span class="ms s16">check</span>':''}Fill &amp; Sign</span></div></div>
+  <div class="ib on"><span class="ms">undo</span></div><div class="ib"><span class="ms">redo</span></div></div></div>`;
+const ink = `<svg class="INK" style="position:absolute;left:0;top:0" width="412" height="892"></svg>`;
+const toolbar = (sel, colour) => `<div class="toolbar">
+  ${[['edit','pen'],['border_color','hl'],['ink_eraser','er'],['category','sh'],['text_fields','tx']].map(([i,k])=>`<div class="tool ${k==sel?'sel':''}"><span class="ms ${k==sel?'fill':''}" style="${k==sel?'color:'+colour:''}">${i}</span></div>`).join('')}
+  <div class="vsep"></div><div class="tool"><span class="swatch" style="background:${colour};box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--outline)"></span></div></div>`;
+const fillbar = `<div class="toolbar">
+  ${[['text_fields','Text'],['check','Check'],['calendar_today','Date'],['signature','Signature',1],['ink_pen','Initials']].map(([i,l,s])=>`<div class="tool ${s?'sel':''}" style="flex-direction:column;height:56px;width:64px"><span class="ms ${s?'fill':''}" style="${s?'color:var(--on-primary-c)':''}">${i}</span><span class="labelMedium" style="position:relative;margin-top:2px;color:var(--on-surface)">${l}</span></div>`).join('')}</div>`;
+const tray = `<div class="tray" style="bottom:92px">
+  <div class="trow">${['#1E1E22','#1A6AE6','#E1292F','#2FB26A','#F76B15','#A03AE0'].map((c,i)=>`<div class="sw ${i==1?'on':''}" style="background:${c}"></div>`).join('')}</div>
+  <div class="trow">${[1.5,3,6].map((w,i)=>`<div class="wd ${i==1?'on':''}"><span style="width:${w*2+2}px;height:${w*2+2}px;border-radius:50%;background:#1A6AE6;display:block"></span></div>`).join('')}</div></div>`;
+function desk(html, top=112){ return `<div class="desk" style="top:0;bottom:0"><div style="padding:${top}px 4px 0">${html}</div></div>`; }
+document.getElementById('a1').innerHTML = desk(guidePage(404,600,{ink:1})) + ink + topBar(false) + tray + toolbar('pen','#1A6AE6');
+document.getElementById('a3').innerHTML = desk(guidePage(404,600,{ink:1})) + ink + topBar(false) + toolbar('pen','#000');
+document.getElementById('a2').innerHTML = desk(formPage(404,600,['Example Fittings Ltd','Mei Lin','mei@example.com',1],2)) + topBar(true) + fillbar + `
+  <div style="position:absolute;left:44px;top:${112+316}px;width:170px;height:56px;border:1px solid var(--primary);box-shadow:0 8px 18px rgba(0,0,0,.22)">
+    <svg width="170" height="56"><path d="M10 40 C 20 10, 30 10, 32 36 S 50 20, 60 30 S 80 44, 90 22 C 96 12, 104 40, 118 30 S 140 26, 160 28" stroke="#1E1E22" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
+    <span style="position:absolute;right:-12px;top:-12px;width:24px;height:24px;border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--outline);display:flex;align-items:center;justify-content:center"><span class="ms s16">close</span></span>
+    <span style="position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;border-radius:50%;background:var(--primary)"></span></div>
+  <div style="position:absolute;left:254px;top:${112+350}px;font:13px 'Helvetica Neue',Arial;color:#111">8 Dec 2026</div>`;
+for (const id of ['a1','a3']) { const f=document.getElementById(id), fr=f.getBoundingClientRect(), l=f.querySelector('.LAMP svg').getBoundingClientRect();
+  const x=l.left-fr.left, y=l.top-fr.top, k=l.width/360, cx=x+222*k, cy=y+32*k;
+  f.querySelector('.INK').innerHTML = `<ellipse cx="${cx}" cy="${cy}" rx="46" ry="30" stroke="#E1292F" stroke-width="2.6" fill="none" transform="rotate(-8 ${cx} ${cy})"/>
+   <path d="M${cx+40} ${cy+34} l 30 22 m -8 2 l 8 -2 l -2 -8" stroke="#1A6AE6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+   <text x="${cx+60}" y="${cy+80}" font-family="Bradley Hand, Segoe Print, cursive" font-size="17" fill="#1A6AE6">check stop!</text>`; }
+</script>
+</body></html>

@@ -294,3 +294,5 @@ body { display:flex; gap:32px; padding:24px; align-items:flex-start; }
 .drow { height:72px; display:flex; align-items:center; gap:14px; padding:0 16px; }
 .drow .mp { width:40px; height:52px; border-radius:6px; }
 .fav { position:absolute; left:-4px; bottom:-4px; }
+.eink .tool.sel .ms { color:#fff !important; }
+.eink .seg span.on .ms { color:#fff; }
