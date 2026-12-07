@@ -512,8 +512,8 @@ page with the selection stays visible above):
 
 - First time only, before the sheet: a dialog "What name should your comments show?" with a field prefilled with
   the device's name and "Save". (Answers what readers on the other side will see.)
-- Sheet: the quote (`quote`, `onSurfaceVariant`, max 3 lines, 3 dp amber bar on its left, 12 padding) — the
-  selected words; under it a multi-line field (autofocus, placeholder "Add a comment", no box: `surface` with a
+- Sheet: the quote (`quote`, `onSurfaceVariant`, max 3 lines, 3 dp amber bar on its left, 12 padding): the
+  passage around the selection with the selected words in bold, as the desktop's comments file quotes it; under it a multi-line field (autofocus, placeholder "Add a comment", no box: `surface` with a
   1 dp `outlineVariant` bottom rule); bottom row: `TextButton("Cancel")` and filled `Button("Comment")`, disabled
   while empty. Back with text typed keeps the draft for that selection until the document closes.
 
@@ -579,6 +579,7 @@ menu anchored to the field).
   label "Company name · 3 of 12", labelLarge, 1 line] [TextButton "Done"]`. The label is the field's tooltip
   name, or "Field 3 of 12" when it has none. Next skips read-only fields; on the last field Next becomes "Done".
   The page scrolls so the field sits 24 above the bar.
+- While a field has focus, the top and bottom bars step away so the form gets the room above the keyboard.
 - Values save as they are typed; nothing asks to save.
 
 **Fill & Sign tool set** (Annotate › Fill & Sign) for any PDF, bottom bar (phone) / strip (tablet):
