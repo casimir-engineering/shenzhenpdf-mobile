@@ -463,7 +463,7 @@ private fun ModeSwitch(state: ShellState, doc: OpenDoc, modes: List<DocMode>, cu
         Text(current.label, style = MaterialTheme.typography.titleSmall)
         return
     }
-    SingleChoiceSegmentedButtonRow {
+    SingleChoiceSegmentedButtonRow(Modifier.widthIn(min = (modes.size * 116).dp)) {
         modes.forEachIndexed { i, m ->
             SegmentedButton(
                 selected = m.id == current.id,
@@ -589,9 +589,13 @@ fun PanelSheet(state: ShellState, doc: OpenDoc?) {
                 androidx.compose.material3.Tab(
                     selected = e.id == current.id,
                     onClick = { state.sheetPanel = e.id },
-                    text = { Text(e.title, maxLines = 1, softWrap = false) },
+                    modifier = Modifier.height(48.dp),
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                ) {
+                    // Tab's own 16 dp side padding clips "Comments" when five tabs share a phone's width.
+                    Text(e.title, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 4.dp))
+                }
             }
         }
         if (fits) androidx.compose.material3.PrimaryTabRow(

@@ -238,10 +238,15 @@ object Review : ReviewService {
     private suspend fun loadPdf(s: DocComments) {
         val items = session(s.doc).usePdf { PdfComments.load(it) } ?: emptyList()
         s.allPdf = items
-        s.all = items.filter { it.inReplyTo < 0 }.map { top -> toComment(top, items) }
+        // Drawings made in Annotate are not comments unless someone wrote something on them or replied.
+        s.all = items.filter { it.inReplyTo < 0 }
+            .filterNot { top -> top.type in DRAWINGS && top.text.isBlank() && items.none { it.inReplyTo == top.index } }
+            .map { top -> toComment(top, items) }
         if (AppGraph.isDebugBuild) Log.d(TAG, "comments ${s.key}: " + items.joinToString { "${it.id}/${it.objNum}/irt${it.inReplyTo}" })
         s.publish()
     }
+
+    private val DRAWINGS = setOf("Ink", "Square", "Circle", "Line", "PolyLine", "Polygon", "Stamp", "FreeText")
 
     private fun toComment(top: PdfItem, items: List<PdfItem>) = Comment(
         id = top.id, author = top.author, date = PdfComments.epochToIso(top.modified) ?: "", text = top.text,
