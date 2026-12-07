@@ -102,6 +102,8 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
     private var viewW = 0f
     private var viewH = 0f
     var gapPx = 16f
+    private var padTop = 0f
+    private var padBottom = 0f
     private var pending: DocTarget? = null
     private var pendingHighlight = false
 
@@ -146,13 +148,13 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
         try {
             session.use { }
             if (session.needsPassword) {
-                _state.value = ViewerState.Failed("This PDF is protected by a password.", needsPassword = true)
+                _state.value = ViewerState.Failed("This document is locked", needsPassword = true)
                 return
             }
             finishOpen()
         } catch (t: Throwable) {
             Log.w(TAG, "open ${doc.ref.name} failed", t)
-            _state.value = ViewerState.Failed("This file could not be opened. It may be damaged or not a PDF.")
+            _state.value = ViewerState.Failed(CANT_OPEN)
         }
     }
 
@@ -160,7 +162,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
         val ok = session.unlock(password)
         if (ok) withContext(Dispatchers.Main.immediate) {
             try { finishOpen() } catch (t: Throwable) {
-                _state.value = ViewerState.Failed("This file could not be opened. It may be damaged or not a PDF.")
+                _state.value = ViewerState.Failed(CANT_OPEN)
             }
         }
         return ok
@@ -169,7 +171,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
     private suspend fun finishOpen() {
         val n = session.pageCount.value
         if (n == 0) {
-            _state.value = ViewerState.Failed("This document has no pages.")
+            _state.value = ViewerState.Failed("ShenzhenPDF can't open this file. It has no pages.")
             return
         }
         val (w0, h0) = session.pageSize(0)
@@ -240,20 +242,24 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
 
     // ---------------------------------------------------------------- layout
 
-    /** Called by the view when its size or density is known or changes. */
-    fun setViewSize(w: Float, h: Float, gap: Float) {
-        if (w == viewW && h == viewH && gap == gapPx) return
+    /** Called by the view when its size, density or the room kept for the reading bars is known or changes. */
+    fun setViewSize(w: Float, h: Float, gap: Float, top: Float = gap, bottom: Float = gap) {
+        if (w == viewW && h == viewH && gap == gapPx && top == padTop && bottom == padBottom) return
         val a = viewport.layout?.let { viewport.anchor() }
+        val atTop = viewport.layout != null && viewport.scrollY <= 0.5f
         viewW = w
         viewH = h
         gapPx = gap
+        padTop = top
+        padBottom = bottom
         relayout(a)
+        if (atTop && !paged) { viewport.scrollY = 0f; viewport.clamp() }
     }
 
     private fun relayout(anchor: Anchor?) {
         if (widths.isEmpty() || viewW <= 0f || viewH <= 0f) return
         val first = viewport.layout == null
-        viewport.layout = PageLayout(widths, heights, viewW, viewH, paged, gapPx)
+        viewport.layout = PageLayout(widths, heights, viewW, viewH, paged, gapPx, padTop, padBottom)
         if (anchor != null) viewport.restore(anchor) else viewport.clamp()
         if (first) applyPending()
     }
@@ -310,7 +316,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
                     viewport.clamp()
                 } else {
                     val x = viewport.scrollX
-                    viewport.showPoint(p, widths[p] / 2, target.yFraction * heights[p], 0f)
+                    viewport.showPoint(p, widths[p] / 2, target.yFraction * heights[p], if (target.yFraction <= 0f) padTop else 0f)
                     viewport.scrollX = x
                     viewport.clamp()
                 }
@@ -392,7 +398,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
                 return
             }
         }
-        val screenY = if (topThird) l.viewH / 3 else gapPx
+        val screenY = if (topThird) l.viewH / 3 else padTop
         // Destinations often point at a heading's baseline: leave room for the line above it.
         viewport.showPoint(page, r.centerX(), if (topThird) r.centerY() else max(0f, r.top - 28f), screenY)
         if (viewport.zoom <= 1.01f && !paged) viewport.scrollX = 0f.coerceAtMost(viewport.maxX())
@@ -564,6 +570,11 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
         }
     }
 
+    /** Set by the view while it is shown: zooms in steps around the centre of the pane. */
+    var zoomStep: ((Int) -> Unit)? = null
+
+    override fun zoomBy(step: Int) { zoomStep?.invoke(step) }
+
     @Composable
     override fun Content(modifier: Modifier) {
         PdfContent(this, modifier)
@@ -574,6 +585,7 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
 
     companion object {
         const val TAG = "PdfViewer"
+        const val CANT_OPEN = "ShenzhenPDF can't open this file. It may be damaged, or it isn't a PDF."
         private val ws = Regex("\\s+")
         /** Live viewers by tab id, for the side panels. */
         val live = ConcurrentHashMap<String, PdfViewer>()

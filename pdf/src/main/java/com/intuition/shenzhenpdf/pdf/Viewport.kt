@@ -14,7 +14,9 @@ internal const val MAX_ZOOM = 8f
 
 /**
  * Where every page sits at zoom 1, in screen pixels ("content" space). Vertical: pages one under the other, each
- * fitted to the view's width. Paged: one slot per page, side by side, each page fitted inside its slot.
+ * fitted to the view's width, with [padTop] above the first and [padBottom] below the last (room for the reading
+ * bars that overlay the pane). Paged: one slot per page, side by side, each page fitted inside its slot between
+ * [padTop] and [padBottom].
  */
 internal class PageLayout(
     val widths: FloatArray,
@@ -23,6 +25,8 @@ internal class PageLayout(
     val viewH: Float,
     val paged: Boolean,
     gap: Float,
+    val padTop: Float = 0f,
+    val padBottom: Float = 0f,
 ) {
     val n = widths.size
     val left = FloatArray(n)
@@ -34,7 +38,7 @@ internal class PageLayout(
 
     init {
         if (!paged) {
-            var y = 0f
+            var y = padTop
             for (i in 0 until n) {
                 w[i] = viewW
                 h[i] = viewW * heights[i] / widths[i]
@@ -43,15 +47,16 @@ internal class PageLayout(
                 y += h[i] + gap
             }
             contentW = viewW
-            contentH = max(0f, y - gap)
+            contentH = max(0f, y - gap + padBottom)
         } else {
             val m = gap
+            val availH = max(1f, viewH - padTop - padBottom)
             for (i in 0 until n) {
-                val s = min((viewW - 2 * m) / widths[i], (viewH - 2 * m) / heights[i])
+                val s = min((viewW - 2 * m) / widths[i], (availH - 2 * m) / heights[i])
                 w[i] = widths[i] * s
                 h[i] = heights[i] * s
                 left[i] = i * viewW + (viewW - w[i]) / 2
-                top[i] = (viewH - h[i]) / 2
+                top[i] = padTop + (availH - h[i]) / 2
             }
             contentW = n * viewW
             contentH = viewH

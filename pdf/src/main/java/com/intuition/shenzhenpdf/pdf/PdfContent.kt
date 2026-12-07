@@ -109,6 +109,40 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import com.intuition.shenzhenpdf.core.feature.Navigator
+import com.intuition.shenzhenpdf.core.feature.SelectionAction
+import com.intuition.shenzhenpdf.core.ui.InkColors
+import com.intuition.shenzhenpdf.core.ui.LocalEink
+import com.intuition.shenzhenpdf.core.ui.LocalPageChrome
+import com.intuition.shenzhenpdf.core.ui.LocalSzPdf
+import com.intuition.shenzhenpdf.core.ui.PageChrome
+import com.intuition.shenzhenpdf.core.ui.SzPdfTextStyles
 import com.intuition.shenzhenpdf.core.AppGraph
 import com.intuition.shenzhenpdf.core.doc.OpenDoc
 import com.intuition.shenzhenpdf.core.feature.ActionContext
@@ -133,8 +167,7 @@ import kotlin.math.sqrt
 @Composable
 internal fun PdfContent(v: PdfViewer, modifier: Modifier) {
     val st by v.state.collectAsState()
-    val bg = if (v.night) Color(0xFF1B1B1B) else MaterialTheme.colorScheme.surfaceContainerHigh
-    Box(modifier.fillMaxSize().background(bg)) {
+    Box(modifier.fillMaxSize().background(LocalSzPdf.current.desk)) {
         if (st == ViewerState.Ready) DocumentView(v)
     }
 }
@@ -163,10 +196,24 @@ private fun DocumentView(v: PdfViewer) {
     val hasKeyboard = LocalConfiguration.current.keyboard != Configuration.KEYBOARD_NOKEYS
     val focus = remember { FocusRequester() }
     val ctl = remember(v) { Controller(v, scope) }
+    val chrome = LocalPageChrome.current
+    val navigator = runCatching { LocalNavigator.current }.getOrNull()
+    val view = LocalView.current
+    val tablet = LocalConfiguration.current.screenWidthDp >= 600
     ctl.density = density
     ctl.context = context
+    ctl.chrome = chrome
+    ctl.navigator = navigator
+    ctl.view = view
     ctl.haptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
     ctl.onTapFocus = { if (hasKeyboard) runCatching { focus.requestFocus() } }
+    DisposableEffect(v, ctl) {
+        val step: (Int) -> Unit = { ctl.zoomStep(it) }
+        v.zoomStep = step
+        onDispose { if (v.zoomStep === step) v.zoomStep = null }
+    }
+    // Page by page: the volume keys turn pages, so the pages take the keys.
+    LaunchedEffect(v.paged) { if (v.paged) runCatching { focus.requestFocus() } }
 
     // Ask for the pictures the view needs as it moves.
     LaunchedEffect(v) {
@@ -178,7 +225,19 @@ private fun DocumentView(v: PdfViewer) {
         ctl.extendRequests.filterNotNull().collectLatest { (page, a, b) -> v.selectRange(page, a, b) }
     }
 
-    val gapPx = with(density) { 8.dp.toPx() }
+    // Gaps between pages; the room kept above the first page and below the last for the reading bars, which
+    // stays the same whether they show or not, so the page never moves when they hide.
+    val gapPx = with(density) { (if (tablet) 12.dp else 8.dp).toPx() }
+    val topPx = with(density) { chrome.topInset.toPx() } + gapPx
+    val bottomPx = with(density) { chrome.bottomInset.toPx() } + gapPx
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(size, gapPx, topPx, bottomPx) {
+        if (size.width > 0 && size.height > 0) v.setViewSize(size.width.toFloat(), size.height.toFloat(), gapPx, topPx, bottomPx)
+    }
+    val edge = LocalSzPdf.current.pageEdge
+    val edgePaint = remember { Paint().apply { style = Paint.Style.STROKE } }
+    edgePaint.color = edge.toArgb()
+    edgePaint.strokeWidth = with(density) { 1.dp.toPx() }
     val pagePaint = remember { Paint() }
     val bmpPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     val r = remember { RectF() }
@@ -188,8 +247,12 @@ private fun DocumentView(v: PdfViewer) {
         Modifier
             .fillMaxSize()
             .clipToBounds()
-            .onSizeChanged { v.setViewSize(it.width.toFloat(), it.height.toFloat(), gapPx) }
-            .onKeyEvent { e -> e.type == KeyEventType.KeyDown && ctl.key(e.key, e.isCtrlPressed) }
+            .onSizeChanged { size = it }
+            .onKeyEvent { e ->
+                val volume = e.key == Key.VolumeUp || e.key == Key.VolumeDown
+                if (volume && v.paged) { if (e.type == KeyEventType.KeyDown) ctl.key(e.key, false); true }
+                else e.type == KeyEventType.KeyDown && ctl.key(e.key, e.isCtrlPressed)
+            }
             .focusRequester(focus)
             .focusable()
             .pointerInput(v) { gestures(ctl) },
@@ -213,17 +276,25 @@ private fun DocumentView(v: PdfViewer) {
                             if (dst.right < 0 || dst.left > size.width || dst.bottom < 0 || dst.top > size.height) continue
                             nc.drawBitmap(t.bitmap, null, dst, bmpPaint)
                         }
+                        if (edgePaint.alpha > 0) {
+                            val h = edgePaint.strokeWidth / 2
+                            nc.drawRect(r.left - h, r.top - h, r.right + h, r.bottom + h, edgePaint)
+                        }
                     }
                 }
             },
         )
         OverlayLayer(v)
         // Search matches, the passage gone to, and the selection.
-        val hitColor = Color(0x66FFD54F).toArgb()
-        val currentColor = Color(0x99FF9800).toArgb()
-        val flashColor = Color(0x664FC3F7).toArgb()
-        val selColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f).toArgb()
+        val x = LocalSzPdf.current
+        val hitColor = x.searchMatch.toArgb()
+        val currentColor = x.searchCurrent.toArgb()
+        val flashColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f).toArgb()
+        val selColor = x.textSelection.toArgb()
         val hlPaint = remember { Paint() }
+        val currentEdge = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE } }
+        currentEdge.color = x.searchCurrentEdge.toArgb()
+        currentEdge.strokeWidth = with(density) { (if (LocalEink.current) 3.dp else 2.dp).toPx() }
         val hr = remember { RectF() }
         Spacer(
             Modifier.fillMaxSize().drawBehind {
@@ -233,18 +304,24 @@ private fun DocumentView(v: PdfViewer) {
                 val sel = v.sel
                 drawIntoCanvas { c ->
                     val nc = c.nativeCanvas
-                    fun fill(page: Int, rects: List<RectF>, color: Int) {
+                    fun fill(page: Int, rects: List<RectF>, color: Int, outline: Boolean = false) {
                         vp.pageRect(page, r)
                         val ss = vp.screenScale(page)
                         hlPaint.color = color
                         for (q in rects) {
                             hr.set(r.left + q.left * ss, r.top + q.top * ss, r.left + q.right * ss, r.top + q.bottom * ss)
-                            nc.drawRect(hr, hlPaint)
+                            if (android.graphics.Color.alpha(color) > 0) nc.drawRect(hr, hlPaint)
+                            if (outline) {
+                                val h = currentEdge.strokeWidth / 2
+                                hr.inset(-h, -h)
+                                nc.drawRect(hr, currentEdge)
+                            }
                         }
                     }
                     for (i in vp.visibleRange()) {
                         search.byPage[i]?.forEach { k ->
-                            fill(i, search.hits[k].rects, if (k == current) currentColor else hitColor)
+                            if (k == current) fill(i, search.hits[k].rects, currentColor, outline = true)
+                            else fill(i, search.hits[k].rects, hitColor)
                         }
                         if (flash != null && flash.first == i) fill(i, flash.second, flashColor)
                         if (sel != null && sel.page == i) fill(i, sel.rects, selColor)
@@ -302,7 +379,13 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
     lateinit var context: Context
     var haptic: () -> Unit = {}
     var onTapFocus: () -> Unit = {}
+    var chrome: PageChrome = PageChrome()
+    var navigator: Navigator? = null
+    var view: android.view.View? = null
     private var anim: Job? = null
+    /** Last time the zoom changed by a pinch or a zoom step, for the "150 %" in the pill. */
+    var zoomedAt by mutableStateOf(0L)
+    private var turns = 0
     var selecting by mutableStateOf(false)
     var draggingHandle by mutableStateOf(false)
     /** Last time the view moved, for the page pill and the scroll thumb. */
@@ -314,12 +397,36 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
 
     fun currentPage() = vp.currentPage()
 
-    fun pan(d: Offset) { vp.panBy(-d.x, -d.y); moved() }
+    fun pan(d: Offset) { val m = vp.panBy(-d.x, -d.y); moved(); report(m.y) }
+
+    /** Tells the reading chrome the person moved through the document by [dy] pixels (forward positive). */
+    fun report(dy: Float) {
+        if (abs(dy) < 0.01f) return
+        chrome.scrolled(dy, atStart(), atEnd())
+    }
+
+    private fun atStart(): Boolean {
+        val l = vp.layout ?: return true
+        return if (l.paged) vp.currentPage() == 0 else vp.scrollY <= 0.5f
+    }
+
+    private fun atEnd(): Boolean {
+        val l = vp.layout ?: return true
+        return if (l.paged) vp.currentPage() >= l.n - 1 else vp.scrollY >= vp.maxY() - 0.5f
+    }
+
+    /** A page turn (page by page): on e-ink, every tenth clears the ghosting with a full refresh. */
+    fun turned() {
+        if (!v.eink) return
+        turns++
+        if (turns % 10 == 0) view?.let { EinkRefresh.full(it) }
+    }
 
     fun pinch(c: Offset, factor: Float, pan: Offset) {
         vp.zoomAt(vp.zoom * factor, c)
         vp.panBy(-pan.x, -pan.y)
         moved()
+        zoomedAt = SystemClock.uptimeMillis()
     }
 
     fun pinchEnd(startPage: Int) {
@@ -354,6 +461,7 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
                     val before = vp.scrollY
                     vp.scrollY = (vp.scrollY + d).coerceIn(0f, vp.maxY())
                     moved()
+                    report(vp.scrollY - before)
                     if (vp.scrollY == before && d != 0f) cancelAnimation()
                 }
             }
@@ -384,6 +492,7 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
             }
         }
         target = target.coerceIn(0, l.n - 1)
+        if (target != startPage) { report((target - startPage) * l.viewH); turned() }
         stop()
         anim = scope.launch {
             if (vp.zoom > 1.01f && target != startPage) {
@@ -415,7 +524,20 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
     }
 
     fun doubleTap(pos: Offset) {
-        if (vp.zoom < 1.5f) zoomTo(2.5f, pos) else zoomTo(1f, pos)
+        if (vp.zoom < 1.5f) zoomTo(2f, pos) else zoomTo(1f, pos)
+    }
+
+    /** The zoom buttons and Ctrl+= / Ctrl+- / Ctrl+0: +1 / -1 a step of fit width, 0 back to fit width. */
+    fun zoomStep(step: Int) {
+        val l = vp.layout ?: return
+        val z = vp.zoom
+        val t = when {
+            step > 0 -> zoomSteps.firstOrNull { it > z * 1.01f } ?: min(MAX_ZOOM, z * 1.25f)
+            step < 0 -> zoomSteps.lastOrNull { it < z / 1.01f } ?: max(MIN_ZOOM, z / 1.25f)
+            else -> 1f
+        }
+        zoomedAt = SystemClock.uptimeMillis()
+        zoomTo(t, Offset(l.viewW / 2, l.viewH / 2))
     }
 
     /** The page under [pos] and the point there, in page points. */
@@ -443,15 +565,29 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         } else {
+            val from = vp.currentPage()
+            val back = vp.anchor()
             v.showRegion(link.page, RectF(0f, link.y, v.pageWidthPt(link.page), link.y + 1f), topThird = false)
             moved()
+            if (link.page != from) navigator?.showMessage("Back to page ${from + 1}", "Back") {
+                vp.restore(back)
+                moved()
+            }
         }
         return true
     }
 
+    /** A single tap the page did not use: clears a selection, turns the page (page by page, sides) or toggles the
+     *  reading chrome. */
     fun tap(pos: Offset) {
         onTapFocus()
-        if (v.sel != null) v.clearSelection()
+        if (v.sel != null) { v.clearSelection(); return }
+        val l = vp.layout
+        if (l != null && l.paged && vp.zoom <= 1.01f) {
+            if (pos.x < l.viewW * 0.3f) { page(-1); return }
+            if (pos.x > l.viewW * 0.7f) { page(+1); return }
+        }
+        chrome.tapped()
     }
 
     fun longPress(pos: Offset) {
@@ -480,9 +616,11 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
         val step = with(density) { 64.dp.toPx() }
         val c = Offset(l.viewW / 2, l.viewH / 2)
         when {
-            ctrl && (k == Key.Equals || k == Key.Plus || k == Key.NumPadAdd) -> zoomTo(vp.zoom * 1.25f, c)
-            ctrl && (k == Key.Minus || k == Key.NumPadSubtract) -> zoomTo(vp.zoom / 1.25f, c)
-            ctrl && k == Key.Zero -> zoomTo(1f, c)
+            ctrl && (k == Key.Equals || k == Key.Plus || k == Key.NumPadAdd) -> zoomStep(+1)
+            ctrl && (k == Key.Minus || k == Key.NumPadSubtract) -> zoomStep(-1)
+            ctrl && k == Key.Zero -> zoomStep(0)
+            l.paged && k == Key.VolumeDown -> page(+1)
+            l.paged && k == Key.VolumeUp -> page(-1)
             k == Key.PageDown || k == Key.Spacebar -> page(+1)
             k == Key.PageUp -> page(-1)
             k == Key.DirectionDown -> pan(Offset(0f, -step))
@@ -500,11 +638,13 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
     private fun page(dir: Int) {
         val l = vp.layout ?: return
         if (l.paged) {
-            val t = (vp.currentPage() + dir).coerceIn(0, l.n - 1)
+            val from = vp.currentPage()
+            val t = (from + dir).coerceIn(0, l.n - 1)
             vp.zoom = 1f; vp.settledZoom = 1f
             vp.scrollX = vp.slotScrollX(t)
             vp.clamp()
-        } else vp.panBy(0f, dir * l.viewH * 0.9f)
+            if (t != from) { report((t - from) * l.viewH); turned() }
+        } else report(vp.panBy(0f, dir * l.viewH * 0.9f).y)
         moved()
     }
 
@@ -515,10 +655,32 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
         } else {
             val l = vp.layout ?: return
             if (l.paged && vp.zoom <= 1.01f) page(if (delta.y > 0) 1 else -1)
-            else vp.panBy(delta.x * with(density) { 48.dp.toPx() }, delta.y * with(density) { 48.dp.toPx() })
+            else report(vp.panBy(delta.x * with(density) { 48.dp.toPx() }, delta.y * with(density) { 48.dp.toPx() }).y)
         }
         moved()
     }
+}
+
+private val zoomSteps = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f)
+
+/** Full e-ink refresh through the Onyx SDK, when this is a Boox and the SDK is in the app; otherwise nothing. */
+internal object EinkRefresh {
+    private val refresh: ((android.view.View) -> Unit)? by lazy {
+        val onyx = android.os.Build.MANUFACTURER.equals("ONYX", true) || android.os.Build.BRAND.equals("ONYX", true) ||
+            android.os.Build.BRAND.equals("BOOX", true)
+        if (!onyx) return@lazy null
+        runCatching {
+            val epd = Class.forName("com.onyx.android.sdk.api.device.epd.EpdController")
+            val modes = Class.forName("com.onyx.android.sdk.api.device.epd.UpdateMode")
+            val all = modes.enumConstants.orEmpty().associateBy { (it as Enum<*>).name }
+            val gc = all["GC"] ?: all["GCC"] ?: all["GC4"] ?: error("no GC mode")
+            val m = epd.getMethod("invalidate", android.view.View::class.java, modes)
+            val f: (android.view.View) -> Unit = { view -> m.invoke(null, view, gc) }
+            f
+        }.getOrNull()
+    }
+
+    fun full(view: android.view.View) { runCatching { refresh?.invoke(view) } }
 }
 
 private fun centroid(ps: List<PointerInputChange>): Offset {
@@ -640,7 +802,7 @@ private suspend fun PointerInputScope.gestures(ctl: Controller) {
 private fun SelectionUi(v: PdfViewer, s: Sel, ctl: Controller) {
     val vp = v.viewport
     val density = LocalDensity.current
-    val handle = 22.dp
+    val handle = 20.dp
     val handlePx = with(density) { handle.toPx() }
     val color = MaterialTheme.colorScheme.primary
     if (s.rects.isEmpty()) return
@@ -657,7 +819,8 @@ private fun SelectionUi(v: PdfViewer, s: Sel, ctl: Controller) {
             Modifier
                 .offset {
                     val e = drag ?: end(start)
-                    IntOffset((e.x - handlePx / 2).roundToInt(), e.y.roundToInt())
+                    // The teardrop's point touches the end of the selection.
+                    IntOffset((e.x - if (start) handlePx else 0f).roundToInt(), e.y.roundToInt())
                 }
                 .size(handle)
                 .pointerInput(s.page, start) {
@@ -690,18 +853,46 @@ private fun SelectionUi(v: PdfViewer, s: Sel, ctl: Controller) {
     if (!ctl.selecting && !ctl.draggingHandle) SelectionMenu(v, s)
 }
 
+/** The menu over a selection (DESIGN.md § 13): Copy · Highlight · Comment · Search · ⋮, in words. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectionMenu(v: PdfViewer, s: Sel) {
     val vp = v.viewport
     val context = LocalContext.current
     val navigator = LocalNavigator.current
+    val chrome = LocalPageChrome.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val eink = LocalEink.current
+    val tokens = LocalSzPdf.current
     var menu by remember { mutableStateOf(IntSize.Zero) }
+    var more by remember(s) { mutableStateOf(false) }
     val sel = DocSelection(s.text, s.page, s.rects)
-    val actions = remember(s) { AppGraph.features.selectionActions().filter { runCatching { it.isAvailable(v.doc, sel) }.getOrDefault(false) } }
-    val gap = with(density) { 12.dp.toPx() }
-    val below = with(density) { 36.dp.toPx() }
+    val all = remember(s) {
+        AppGraph.features.selectionActions().filter { runCatching { it.isAvailable(v.doc, sel) }.getOrDefault(false) }
+    }
+    val highlight = all.firstOrNull { it.id == "review.highlight" }
+    val comment = all.firstOrNull { it.id == "review.comment" }
+    val others = all.filter { it !== highlight && it !== comment }
+    val gap = with(density) { 8.dp.toPx() }
+    val handle = with(density) { 20.dp.toPx() }
+    val rise = with(density) { 4.dp.toPx() }
+    val appear = remember(s.page, s.a, s.b) { Animatable(if (eink) 1f else 0f) }
+    LaunchedEffect(appear) { if (!eink) appear.animateTo(1f, tween(120)) }
+    val maxW = with(density) { (vp.viewW - 2 * gap).coerceAtLeast(0f).toDp() }
+
+    fun run(a: SelectionAction) {
+        val ac = ActionContext(context, navigator) { block -> scope.launch { block() } }
+        runCatching { a.run(ac, v.doc, sel) }
+        v.clearSelection()
+    }
+    fun copy(text: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText(v.doc.ref.name, text))
+        v.clearSelection()
+        navigator.showMessage("Copied")
+    }
+
     Surface(
         modifier = Modifier
             .offset {
@@ -711,47 +902,105 @@ private fun SelectionMenu(v: PdfViewer, s: Sel) {
                 val top = r.top + u.top * ss
                 val bottom = r.top + u.bottom * ss
                 val cx = r.left + u.centerX() * ss
-                val x = (cx - menu.width / 2).coerceIn(8f, max(8f, vp.viewW - menu.width - 8f))
-                val y = if (top - gap - menu.height > 8f) top - gap - menu.height else min(bottom + below, vp.viewH - menu.height - 8f)
-                IntOffset(x.roundToInt(), y.roundToInt())
+                val topLimit = chrome.topInset.toPx() + gap
+                val bottomLimit = vp.viewH - chrome.bottomInset.toPx() - gap - menu.height
+                val x = (cx - menu.width / 2).coerceIn(gap, max(gap, vp.viewW - menu.width - gap))
+                val above = top - gap - menu.height
+                // Above the words; below them (clear of the handles) when there is no room above.
+                val y = if (above >= topLimit) above else min(bottom + handle + gap, max(topLimit, bottomLimit))
+                IntOffset(x.roundToInt(), (y + (1f - appear.value) * rise).roundToInt())
             }
+            .graphicsLayer { alpha = appear.value }
             .onSizeChanged { menu = it }
-            .widthIn(max = 560.dp),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shadowElevation = 8.dp,
+            .widthIn(max = maxW)
+            .then(if (eink) Modifier.border(2.dp, Color.Black, MaterialTheme.shapes.medium) else Modifier),
+        shape = MaterialTheme.shapes.medium,
+        color = tokens.dialog,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = if (eink) 0.dp else 3.dp,
     ) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
-            TextButton(onClick = {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText(v.doc.ref.name, s.text))
+        FlowRow(Modifier.padding(horizontal = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            MenuWord("Copy") { copy(s.text) }
+            highlight?.let { a ->
+                MenuWord("Highlight", leading = {
+                    Box(Modifier.size(10.dp).background(InkColors.highlighters[0].second, CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                }) { run(a) }
+            }
+            comment?.let { a -> MenuWord(a.title) { run(a) } }
+            for (a in others) MenuWord(a.title) { run(a) }
+            MenuWord("Search") {
+                navigator.searchFor(s.text.trim())
                 v.clearSelection()
-            }) { Text("Copy") }
-            TextButton(onClick = {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s.text)
-                runCatching { context.startActivity(Intent.createChooser(send, null)) }
-                v.clearSelection()
-            }) { Text("Share") }
-            for (a in actions) {
-                TextButton(onClick = {
-                    val ac = ActionContext(context, navigator) { block -> scope.launch { block() } }
-                    runCatching { a.run(ac, v.doc, sel) }
-                    v.clearSelection()
-                }) { Text(a.title) }
+            }
+            Box {
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable { more = true },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.MoreVert, contentDescription = "More", Modifier.size(20.dp)) }
+                DropdownMenu(
+                    expanded = more,
+                    onDismissRequest = { more = false },
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = tokens.dialog,
+                    tonalElevation = 0.dp,
+                    shadowElevation = if (eink) 0.dp else 3.dp,
+                    border = if (eink) androidx.compose.foundation.BorderStroke(2.dp, Color.Black) else null,
+                ) {
+                    DropdownMenuItem(text = { Text("Share") }, onClick = {
+                        more = false
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s.text)
+                        runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                        v.clearSelection()
+                    })
+                    DropdownMenuItem(text = { Text("Copy with page number") }, onClick = {
+                        more = false
+                        copy("${s.text} (page ${s.page + 1})")
+                    })
+                    DropdownMenuItem(text = { Text("Select all on page") }, onClick = {
+                        more = false
+                        val p = s.page
+                        scope.launch { v.selectRange(p, PointF(0f, 0f), PointF(v.pageWidthPt(p), v.pageHeightPt(p))) }
+                    })
+                }
             }
         }
     }
 }
 
+@Composable
+private fun MenuWord(text: String, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        leading?.invoke()
+        Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ scroll chrome
 
+/** Page pill (§ 9), fast-scroll thumb with its bubble, and search match ticks along the right edge. */
 @Composable
 private fun ScrollChrome(v: PdfViewer, ctl: Controller) {
     val vp = v.viewport
     val n = v.pageCount.collectAsState().value ?: return
     if (n < 1) return
+    val eink = LocalEink.current
+    val chrome = LocalPageChrome.current
+    val tokens = LocalSzPdf.current
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     var active by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
     LaunchedEffect(v) {
         var first = true
         snapshotFlow { Triple(vp.scrollX, vp.scrollY, vp.zoom) }.collectLatest {
@@ -761,70 +1010,180 @@ private fun ScrollChrome(v: PdfViewer, ctl: Controller) {
             active = false
         }
     }
-    val show = active || dragging
-    val alpha by animateFloatAsState(if (show) 1f else 0f, animationSpec = tween(if (v.eink) 0 else 250), label = "chrome")
+    val zooming by produceState(false, ctl.zoomedAt) {
+        if (ctl.zoomedAt == 0L) return@produceState
+        value = true
+        delay(1000)
+        value = false
+    }
+    val show = active || dragging || typing || zooming
+    val alpha by animateFloatAsState(
+        if (show) 1f else 0f,
+        animationSpec = tween(if (eink) 0 else if (show) 100 else 200),
+        label = "pill",
+    )
     val page by remember(v) { derivedStateOf { vp.currentPage() } }
-    val density = LocalDensity.current
+    val pillBottom by animateDpAsState(
+        16.dp + if (chrome.shown) chrome.bottomInset else 0.dp,
+        animationSpec = tween(if (eink) 0 else 200),
+        label = "pillBottom",
+    )
     Box(Modifier.fillMaxSize()) {
-        // Page pill.
-        if (alpha > 0f && !dragging) {
+        // Page pill: "12 / 240", or the zoom while it changes; tap to type a page number.
+        if ((alpha > 0f || typing) && !dragging) {
             Surface(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).alpha(alpha),
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.85f),
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = pillBottom)
+                    .alpha(if (typing) 1f else alpha)
+                    .height(28.dp)
+                    .clip(if (eink) MaterialTheme.shapes.extraSmall else CircleShape)
+                    .clickable(enabled = !typing) { typing = true },
+                shape = if (eink) MaterialTheme.shapes.extraSmall else CircleShape,
+                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = if (eink) 1f else 0.88f),
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            ) { Text("${page + 1} / $n", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge) }
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    if (typing) PageField(n, onGo = { p ->
+                        typing = false
+                        if (p != null) v.goTo(com.intuition.shenzhenpdf.core.viewer.DocTarget.Page(p))
+                    })
+                    else Text(
+                        if (zooming) "${(vp.zoom * 100).roundToInt()} %" else "${page + 1} / $n",
+                        style = SzPdfTextStyles.pagePill,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
         }
-        // Fast-scroll thumb.
-        if (n > 2 && (alpha > 0f)) {
-            val thumbH = 56.dp
-            val thumbHPx = with(density) { thumbH.toPx() }
-            val frac = if (vp.layout?.paged == true) page.toFloat() / max(1, n - 1)
-            else if (vp.maxY() > 0f) vp.scrollY / vp.maxY() else 0f
+
+        val l = vp.layout ?: return@Box
+        val thumbH = 48.dp
+        val thumbHPx = with(density) { thumbH.toPx() }
+        val trackTop = with(density) { chrome.topInset.toPx() + 8.dp.toPx() }
+        val trackBottom = l.viewH - with(density) { chrome.bottomInset.toPx() + 8.dp.toPx() }
+        val range = max(1f, trackBottom - trackTop - thumbHPx)
+        fun fracOfPage(p: Int): Float =
+            if (l.paged) p.toFloat() / max(1, n - 1)
+            else if (vp.maxY() > 0f) ((l.top[p] * vp.zoom + vp.offY() - l.padTop) / vp.maxY()).coerceIn(0f, 1f) else 0f
+
+        // Search matches: small ticks along the right edge where they are.
+        val ticks = v.search.byPage.keys
+        if (ticks.isNotEmpty()) {
+            val tickColor = tokens.searchCurrentEdge
+            Spacer(
+                Modifier.fillMaxSize().drawBehind {
+                    val t = 2.dp.toPx()
+                    val x = size.width - 4.dp.toPx() - 4.dp.toPx()
+                    for (p in ticks) {
+                        val y = trackTop + range * fracOfPage(p) + thumbHPx / 2
+                        drawRect(tickColor, Offset(x, y - t / 2), androidx.compose.ui.geometry.Size(t, t))
+                    }
+                },
+            )
+        }
+
+        if (n < 6 || (alpha <= 0f && !dragging)) return@Box
+        val frac = if (l.paged) page.toFloat() / max(1, n - 1)
+        else if (vp.maxY() > 0f) vp.scrollY / vp.maxY() else 0f
+        val thumbY = trackTop + range * frac.coerceIn(0f, 1f)
+
+        // Fast-scroll thumb: 6 × 48 at the right edge in a 32 wide touch strip.
+        var dragFrac by remember { mutableStateOf(0f) }
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset { IntOffset(0, (thumbY - 8.dp.toPx()).roundToInt()) }
+                .size(width = 32.dp, height = thumbH + 16.dp)
+                .alpha(if (dragging) 1f else alpha)
+                .pointerInput(v, n) {
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            ctl.stop()
+                            dragging = true
+                            dragFrac = if (l.paged) vp.currentPage().toFloat() / max(1, n - 1)
+                            else if (vp.maxY() > 0f) vp.scrollY / vp.maxY() else 0f
+                        },
+                        onDragEnd = { dragging = false },
+                        onDragCancel = { dragging = false },
+                    ) { change, dy ->
+                        change.consume()
+                        val ll = vp.layout ?: return@detectVerticalDragGestures
+                        dragFrac = (dragFrac + dy / range).coerceIn(0f, 1f)
+                        if (ll.paged) {
+                            val t = (dragFrac * (n - 1)).roundToInt()
+                            val from = vp.currentPage()
+                            vp.zoom = 1f; vp.settledZoom = 1f
+                            vp.scrollX = vp.slotScrollX(t)
+                            vp.clamp()
+                            if (t != from) ctl.report((t - from) * ll.viewH)
+                        } else {
+                            val before = vp.scrollY
+                            vp.scrollY = dragFrac * vp.maxY()
+                            ctl.report(vp.scrollY - before)
+                        }
+                        ctl.moved()
+                    }
+                },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
             Box(
                 Modifier
+                    .padding(end = 4.dp)
+                    .size(width = 6.dp, height = thumbH)
+                    .background(
+                        when {
+                            eink -> Color.Black
+                            dragging -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.outline
+                        },
+                        CircleShape,
+                    ),
+            )
+        }
+
+        // While dragging: a bubble 16 left of the thumb with the page, its number and its chapter.
+        if (dragging) {
+            var bubbleH by remember { mutableStateOf(0) }
+            val headingIndex = remember(page) { v.headingAt(page, v.pageHeightPt(page) / 2).second }
+            var lastHeading by remember { mutableStateOf(headingIndex) }
+            LaunchedEffect(headingIndex) {
+                if (headingIndex != lastHeading && headingIndex >= 0) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                lastHeading = headingIndex
+            }
+            val chapter = remember(page) { v.headingAt(page, v.pageHeightPt(page) / 2).first.lastOrNull() }
+            val bmp by produceState<android.graphics.Bitmap?>(null, page) { value = v.thumbnail(page, 240) }
+            Surface(
+                Modifier
                     .align(Alignment.TopEnd)
-                    .offset { IntOffset(0, ((vp.viewH - thumbHPx) * frac.coerceIn(0f, 1f)).roundToInt()) }
-                    .alpha(alpha)
-                    .pointerInput(v) {
-                        detectVerticalDragGestures(
-                            onDragStart = { dragging = true; ctl.stop() },
-                            onDragEnd = { dragging = false },
-                            onDragCancel = { dragging = false },
-                        ) { change, _ ->
-                            change.consume()
-                            val l = vp.layout ?: return@detectVerticalDragGestures
-                            // Finger position along the track (thumb-local y + where the thumb is).
-                            val cur = if (l.paged) vp.currentPage().toFloat() / max(1, n - 1)
-                            else if (vp.maxY() > 0f) vp.scrollY / vp.maxY() else 0f
-                            val trackY = (l.viewH - thumbHPx) * cur + change.position.y - thumbHPx / 2
-                            val f = (trackY / (l.viewH - thumbHPx)).coerceIn(0f, 1f)
-                            if (l.paged) {
-                                val t = (f * (n - 1)).roundToInt()
-                                vp.zoom = 1f; vp.settledZoom = 1f
-                                vp.scrollX = vp.slotScrollX(t)
-                                vp.clamp()
-                            } else vp.scrollY = f * vp.maxY()
-                            ctl.moved()
-                        }
-                    },
+                    .padding(end = 26.dp)
+                    .offset { IntOffset(0, (thumbY + thumbHPx / 2 - bubbleH / 2).roundToInt()) }
+                    .onSizeChanged { bubbleH = it.height }
+                    .then(if (eink) Modifier.border(2.dp, Color.Black, MaterialTheme.shapes.medium) else Modifier),
+                shape = MaterialTheme.shapes.medium,
+                color = tokens.dialog,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shadowElevation = if (eink) 0.dp else 3.dp,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (dragging) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.inverseSurface,
-                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                        ) { Text("${page + 1} / $n", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge) }
-                        Spacer(Modifier.width(8.dp))
+                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .width(56.dp)
+                            .aspectRatio(v.pageWidthPt(page) / v.pageHeightPt(page))
+                            .background(Color.White)
+                            .border(1.dp, if (tokens.pageEdge.alpha > 0f) tokens.pageEdge else MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        bmp?.let { Image(it.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                     }
-                    Box(Modifier.size(width = 28.dp, height = thumbH), contentAlignment = Alignment.CenterEnd) {
-                        Box(
-                            Modifier
-                                .padding(end = 4.dp)
-                                .size(width = 8.dp, height = thumbH - 8.dp)
-                                .shadow(2.dp, CircleShape)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    Column(Modifier.padding(start = 12.dp, end = 8.dp)) {
+                        Text("Page ${page + 1}", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
+                        if (chapter != null) Text(
+                            chapter,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 160.dp),
                         )
                     }
                 }
@@ -833,3 +1192,28 @@ private fun ScrollChrome(v: PdfViewer, ctl: Controller) {
     }
 }
 
+/** The pill's page number field: type a page, Return goes there. */
+@Composable
+private fun PageField(n: Int, onGo: (Int?) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    fun go() = onGo(text.toIntOrNull()?.let { (it - 1).coerceIn(0, n - 1) })
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(
+            value = text,
+            onValueChange = { t -> text = t.filter { it.isDigit() }.take(6) },
+            singleLine = true,
+            textStyle = SzPdfTextStyles.pagePill.copy(color = MaterialTheme.colorScheme.inverseOnSurface, textAlign = TextAlign.End),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.inverseOnSurface),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { go() }, onDone = { go() }),
+            modifier = Modifier
+                .width(40.dp)
+                .focusRequester(focus)
+                .onFocusChanged { if (focused && !it.isFocused) onGo(null); focused = it.isFocused },
+        )
+        Text(" / $n", style = SzPdfTextStyles.pagePill)
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+}
