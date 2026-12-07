@@ -551,7 +551,10 @@ fun LeftPane(state: ShellState, doc: OpenDoc?, width: androidx.compose.ui.unit.D
             }
             Text(current.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp))
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) { PanelContent(state, current, doc) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            PanelContent(state, current, doc)
+        }
+        SheetSnackbar(state)
         footer.forEach { f ->
             HorizontalDivider(color = if (eink) Color.Black else MaterialTheme.colorScheme.outlineVariant)
             val badge = f.panel?.badge
@@ -605,7 +608,32 @@ fun PanelSheet(state: ShellState, doc: OpenDoc?) {
             selectedTabIndex = entries.indexOf(current).coerceAtLeast(0),
             edgePadding = 8.dp, containerColor = Color.Transparent, divider = {}, tabs = tabsContent,
         )
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.85f).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)) { PanelContent(state, current, doc) }
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.85f).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)) {
+            PanelContent(state, current, doc)
+        }
+        SheetSnackbar(state)
+    }
+}
+
+/**
+ * The sheet sits in its own window above the shell, so the shell's messages ("Resolved" + Undo) would show behind
+ * it. While one shows, this draws it in a popup at the bottom of the screen, over the sheet.
+ */
+@Composable
+private fun SheetSnackbar(state: ShellState) {
+    if (state.snackbar.currentSnackbarData == null) return
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val bottom = with(density) { 12.dp.roundToPx() } // the popup's window already ends above the navigation bar
+    val position = remember(bottom) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
+            ) = androidx.compose.ui.unit.IntOffset((windowSize.width - popupContentSize.width) / 2, windowSize.height - popupContentSize.height - bottom)
+        }
+    }
+    androidx.compose.ui.window.Popup(popupPositionProvider = position) {
+        ShellSnackbarHost(state, Modifier.widthIn(max = 640.dp))
     }
 }
 

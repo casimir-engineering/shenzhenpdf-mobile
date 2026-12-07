@@ -112,18 +112,11 @@ fun Shell(state: ShellState) {
                 if (!wide) PanelSheet(state, active)
                 remember { AppGraph.features.overlays() }.forEach { o -> key(o.id) { o.content() } }
                 val bottomBarRoom = if (!wide && active != null && state.chrome.shown && state.pages.isEmpty()) 64.dp else 0.dp
-                SnackbarHost(
-                    state.snackbar,
+                ShellSnackbarHost(
+                    state,
                     Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
                         .padding(bottom = bottomBarRoom).widthIn(max = 640.dp),
-                ) { data ->
-                    Snackbar(
-                        data, shape = MaterialTheme.shapes.medium,
-                        containerColor = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                        actionColor = MaterialTheme.colorScheme.inversePrimary,
-                    )
-                }
+                )
             }
         }
     }
@@ -422,5 +415,18 @@ private fun UnsavedWatcher(state: ShellState, doc: OpenDoc) {
             doc.dirty.value && !AppGraph.docFiles.canWrite(doc.ref)
         }
         state.showMessage("Changes can't be saved to this file", "Save a copy") { state.saveCopy(doc) }
+    }
+}
+
+/** The shell's messages ("Resolved" + Undo…). Also drawn inside the panel sheet, which would otherwise cover them. */
+@Composable
+fun ShellSnackbarHost(state: ShellState, modifier: Modifier) {
+    SnackbarHost(state.snackbar, modifier) { data ->
+        Snackbar(
+            data, shape = MaterialTheme.shapes.medium,
+            containerColor = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            actionColor = MaterialTheme.colorScheme.inversePrimary,
+        )
     }
 }
