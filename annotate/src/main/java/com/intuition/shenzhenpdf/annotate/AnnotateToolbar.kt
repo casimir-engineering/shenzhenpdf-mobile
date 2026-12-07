@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.FocusRequester
@@ -83,17 +84,23 @@ internal fun AnnotateToolbar(doc: OpenDoc) {
             }
         }
         VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
-        if (tool != Tool.ERASER) {
+        // Colours and widths stay in place for the eraser (dimmed), so Undo never moves under the finger.
+        val erasing = tool == Tool.ERASER
+        Row(Modifier.alpha(if (erasing) 0.3f else 1f), verticalAlignment = Alignment.CenterVertically) {
             val highlighter = tool == Tool.HIGHLIGHTER
             val colors = if (highlighter) HighlightColors else PenColors
             val sel = if (highlighter) hl else pen
-            for (c in colors) Swatch(c, c == sel) {
+            for (c in colors) Swatch(c, c == sel && !erasing) {
                 if (highlighter) st.highlightColor.value = c else st.penColor.value = c
+                if (erasing) st.tool.value = Tool.PEN
             }
             VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
-            for (w in PenWidths) WidthDot(w, w == width) { st.width.value = w }
-            VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
+            for (w in PenWidths) WidthDot(w, w == width && !erasing) {
+                st.width.value = w
+                if (erasing) st.tool.value = Tool.PEN
+            }
         }
+        VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
         IconButton(onClick = { st.undo() }, enabled = canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, "Undo") }
         IconButton(onClick = { st.redo() }, enabled = canRedo) { Icon(Icons.AutoMirrored.Outlined.Redo, "Redo") }
     }
