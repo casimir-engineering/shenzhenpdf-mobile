@@ -60,10 +60,19 @@ class PdfSession internal constructor(val doc: OpenDoc) {
         true
     }
 
+    /**
+     * Bumped each time the document is (re)opened (after [save] or [reload]). Objects made from an earlier opening
+     * (pages, display lists, structured text) must be dropped; read it inside [use].
+     */
+    @Volatile
+    var openGeneration: Int = 0
+        private set
+
     private fun openOnThread(): Document {
         document?.let { return it }
         val d = openFile()
         document = d
+        openGeneration++
         needsPassword = d.needsPassword() && !(password?.let { d.authenticatePassword(it) } ?: false)
         if (!needsPassword) pageCount.value = d.countPages()
         return d
@@ -111,8 +120,19 @@ class PdfSession internal constructor(val doc: OpenDoc) {
     suspend fun save() {
         usePdf { pdf ->
             val path = doc.file.absolutePath
-            val opts = if (pdf.canBeSavedIncrementally()) "incremental" else "garbage=compact"
-            pdf.save(path, opts)
+            if (pdf.canBeSavedIncrementally()) pdf.save(path, "incremental")
+            else {
+                // Never rewrite the file MuPDF is reading from: write beside it, then replace it.
+                val tmp = java.io.File("$path.saving")
+                pdf.save(tmp.absolutePath, "garbage=compact")
+                if (!tmp.renameTo(doc.file)) { tmp.copyTo(doc.file, overwrite = true); tmp.delete() }
+            }
+        }
+        // MuPDF saves an open document incrementally only once correctly: a second incremental save overwrites the
+        // first one's objects. Reopen from the saved file (on next use) so every save appends after the last.
+        withContext(thread) {
+            document?.destroy()
+            document = null
         }
         doc.dirty.value = true
         com.intuition.shenzhenpdf.core.AppGraph.docFiles.commit(doc)
