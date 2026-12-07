@@ -70,6 +70,11 @@ object FriendsFeature : Feature {
 
     override fun screens() = listOf(
         FeatureScreen("friends/panel") { arg -> FriendsPageView(PanelPage.PANEL, arg) },
+        // A notification's tap: shenzhenpdf://friends/conversation/<id> (the shell passes the link as the argument).
+        FeatureScreen("friends/conversation") { arg ->
+            val id = android.net.Uri.parse(arg).pathSegments.getOrNull(1).orEmpty()
+            FriendsPageView(PanelPage.PANEL, "open:$id")
+        },
     )
 
     override fun settingsPages() = listOf(

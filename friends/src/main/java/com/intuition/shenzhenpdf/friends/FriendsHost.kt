@@ -124,15 +124,15 @@ object FriendsHost : SZFriends.Listener {
         return launch == null || launch == activity.javaClass.name
     }
 
-    /** A notification's tap (`shenzhenpdf://friends[/conversation/<id>]`) or files shared with "Send to a friend". */
+    /**
+     * Files another app shared with "Send to a friend" (Friends' ShareActivity hands them to this activity): the
+     * panel opens to choose who receives them. Notification taps (`shenzhenpdf://friends/…` VIEW intents) are routed
+     * by the app's shell to the screens FriendsFeature registers.
+     */
     private fun takeIntent(intent: Intent?) {
         intent ?: return
-        val data = intent.data
-        if (intent.action == Intent.ACTION_VIEW && data?.scheme == LINK_SCHEME && data.host == "friends") {
-            val path = data.path.orEmpty()
-            val id = path.removePrefix("/conversation/").takeIf { path.startsWith("/conversation/") && it.isNotEmpty() }
-            pendingOpen.value = OpenRequest(id)
-        } else if (intent.action?.endsWith(".SHARED") == true || intent.action?.contains("szfriends", true) == true) {
+        if (intent.action == Intent.ACTION_VIEW) return
+        if (intent.action?.endsWith(".SHARED") == true || intent.action?.contains("szfriends", true) == true) {
             pendingOpen.value = OpenRequest(null, shared = true)
         }
     }
