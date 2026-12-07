@@ -56,6 +56,8 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -312,12 +314,14 @@ private fun TabletStrip(st: DocAnnotations, askClear: () -> Unit) {
             ToolSlot(slotIcon(s), s.label, sel, glyphTint(s, sel, pen, hl)) { st.choose(s) }
         }
         BarDivider()
-        when (current) {
-            Slot.ERASER -> ClearPageButton(askClear)
-            else -> {
-                Colours(st, current, pen, hl)
-                if (current == Slot.SHAPES) { BarDivider(); Shapes(st, tool) }
-                if (current != Slot.TEXT) { BarDivider(); Widths(st, current, pen, hl, penW, hlW) }
+        CompositionLocalProvider(LocalSlot provides 44.dp) {
+            when (current) {
+                Slot.ERASER -> ClearPageButton(askClear)
+                else -> {
+                    Colours(st, current, pen, hl, MaterialTheme.colorScheme.surface)
+                    if (current == Slot.SHAPES) { BarDivider(); Shapes(st, tool) }
+                    if (current != Slot.TEXT) { BarDivider(); Widths(st, current, pen, hl, penW, hlW) }
+                }
             }
         }
         BarDivider()
@@ -339,6 +343,9 @@ private fun TabletStrip(st: DocAnnotations, askClear: () -> Unit) {
     }
 }
 
+/** Width of one slot in the bars: 48, a little less inline on the tablet strip so everything fits in one row. */
+private val LocalSlot = staticCompositionLocalOf { 48.dp }
+
 // ---- pieces ---------------------------------------------------------------------------------------------------
 
 @Composable
@@ -352,7 +359,7 @@ private fun ToolSlot(icon: ImageVector, label: String, selected: Boolean, tint: 
     val eink = LocalEink.current
     Box(
         Modifier
-            .size(48.dp)
+            .size(LocalSlot.current, 48.dp)
             .selectable(
                 selected = selected, onClick = onClick, role = Role.RadioButton,
                 interactionSource = remember { MutableInteractionSource() },
@@ -360,7 +367,7 @@ private fun ToolSlot(icon: ImageVector, label: String, selected: Boolean, tint: 
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) Box(Modifier.size(48.dp, 32.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape))
+        if (selected) Box(Modifier.size(LocalSlot.current, 32.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape))
         Icon(icon, label, tint = tint)
     }
 }
@@ -391,11 +398,11 @@ private fun CurrentSwatch(color: Int, widthIndex: Int, dimmed: Boolean, onClick:
 }
 
 @Composable
-private fun Colours(st: DocAnnotations, slot: Slot, pen: Int, hl: Int) {
+private fun Colours(st: DocAnnotations, slot: Slot, pen: Int, hl: Int, against: Color = LocalSzPdf.current.dialog) {
     val highlighter = slot == Slot.HIGHLIGHTER
     val colors = if (highlighter) HighlightColors else PenColors
     val sel = if (highlighter) hl else pen
-    for (c in colors) ColourSwatch(c, c == sel) {
+    for (c in colors) ColourSwatch(c, c == sel, against) {
         if (highlighter) st.setHighlightColor(c) else st.setPenColor(c)
     }
 }
@@ -410,7 +417,7 @@ internal fun ColourSwatch(color: Int, selected: Boolean, against: Color = LocalS
     val hair = MaterialTheme.colorScheme.outline
     Box(
         Modifier
-            .size(48.dp)
+            .size(LocalSlot.current, 48.dp)
             .selectable(
                 selected = selected, onClick = onClick, role = Role.RadioButton,
                 interactionSource = remember { MutableInteractionSource() },
@@ -438,7 +445,7 @@ private fun Widths(st: DocAnnotations, slot: Slot, pen: Int, hl: Int, penW: Floa
     val widths = if (highlighter) HighlightWidths else PenWidths
     val sel = if (highlighter) hlW else penW
     widths.forEachIndexed { i, w ->
-        WidthDot(w, highlighter, if (highlighter) Color(hl).copy(alpha = HIGHLIGHT_ALPHA) else Color(pen), w == sel, WidthNames[i]) {
+        WidthDot(w, highlighter, if (highlighter) Color(hl) else Color(pen), w == sel, WidthNames[i]) {
             if (highlighter) st.setHighlightWidth(w) else st.setPenWidth(w)
         }
     }
@@ -452,7 +459,7 @@ private fun WidthDot(widthPt: Float, highlighter: Boolean, color: Color, selecte
     val d: Dp = (if (highlighter) widthPt * 4f / 3f else 2f + widthPt * 2.2f).dp
     Box(
         Modifier
-            .size(48.dp)
+            .size(LocalSlot.current, 48.dp)
             .selectable(
                 selected = selected, onClick = onClick, role = Role.RadioButton,
                 interactionSource = remember { MutableInteractionSource() },
@@ -461,7 +468,7 @@ private fun WidthDot(widthPt: Float, highlighter: Boolean, color: Color, selecte
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) Box(Modifier.size(48.dp, 32.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape))
+        if (selected) Box(Modifier.size(LocalSlot.current, 32.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape))
         Box(Modifier.size(d).background(if (eink) (if (selected) Color.White else Color.Black) else color, CircleShape))
     }
 }

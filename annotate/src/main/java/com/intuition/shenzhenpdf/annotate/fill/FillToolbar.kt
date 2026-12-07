@@ -60,7 +60,7 @@ internal fun FillToolbar(doc: OpenDoc) {
     val ed = editing
     if (ed != null) {
         FieldBar(st, ed)
-    } else {
+    } else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             Modifier.then(if (isTablet()) Modifier.height(56.dp) else Modifier.fillMaxWidth().height(64.dp)),
             horizontalArrangement = if (isTablet()) Arrangement.spacedBy(8.dp) else Arrangement.SpaceEvenly,
