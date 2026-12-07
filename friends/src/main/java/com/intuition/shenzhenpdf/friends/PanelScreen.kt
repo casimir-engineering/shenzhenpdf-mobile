@@ -107,7 +107,7 @@ internal class PanelPage private constructor(context: Context, val mode: String)
  */
 @Composable
 internal fun FriendsPageView(mode: String, arg: String = "", inPanel: Boolean = false) {
-    val activity = LocalContext.current as Activity
+    val activity = LocalContext.current.activity()
     val nav = LocalNavigator.current
     val page = PanelPage.get(activity, mode)
     LaunchedEffect(page, arg) {
@@ -170,3 +170,10 @@ private fun opened(at: Long, now: Long): String =
 
 private fun dark(context: Context) =
     (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+/** The activity behind a Compose context: a bottom sheet or dialog wraps it in a ContextThemeWrapper. */
+internal tailrec fun android.content.Context.activity(): Activity = when (this) {
+    is Activity -> this
+    is android.content.ContextWrapper -> baseContext.activity()
+    else -> error("No activity behind $this")
+}

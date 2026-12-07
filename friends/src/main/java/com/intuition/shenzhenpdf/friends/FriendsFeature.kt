@@ -100,7 +100,7 @@ object FriendsFeature : Feature {
     @Composable
     private fun FriendsOverlay() {
         val nav = LocalNavigator.current
-        val activity = LocalContext.current as Activity
+        val activity = LocalContext.current.activity()
         val open by FriendsHost.pendingOpen.collectAsState()
         LaunchedEffect(open) {
             val o = open ?: return@LaunchedEffect
