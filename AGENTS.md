@@ -17,6 +17,10 @@ Any other new message you notice is handled elsewhere: work only on your brief.
   global settings except what your check needs, and put it back. Build with `-PidSuffix=<your name>` so your install
   never replaces another agent's. Never use any other adb device (`emulator-5600`, `5602`, `5610` belong to another
   project; Raph's phone is off limits), except the **Boox** below.
+- **Take turns on the emulators**: several agents share them. Around every check (install, drive, screenshot; keep it
+  ≤ 15 s of holding) run `/Users/raph/Projects/.worktrees/.device-locks/devlock.sh take emulator-5620 szpdf-<your name>`
+  (or `emulator-5622`) and `… release emulator-5620 szpdf-<your name>` right after, also when the check fails. Never
+  hold a lock while building. Bring your own app to the front (`am start`) after taking the lock.
 - **Boox Note Air 4C** (`3c497e37`, e-ink, Android 13, stylus) may be used for e-ink and stylus checks. It is shared
   with another project: take it first with `/Users/raph/Projects/.worktrees/.device-locks/devlock.sh take 3c497e37
   szpdf-<your name>` and release it right after (`… release 3c497e37 szpdf-<your name>`). Always `adb -s 3c497e37`;
