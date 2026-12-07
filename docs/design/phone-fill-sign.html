@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="sz.css"><title>Phone fill and sign</title></head>
+<body>
+<div class="frame"><div class="phone light" id="s1"></div><div class="caption">Filling a form: the field bar rides on the keyboard</div></div>
+<div class="frame"><div class="phone light" id="s2"></div><div class="caption">Signature pad</div></div>
+<div class="frame"><div class="phone dark" id="s3"></div><div class="caption">Signature pad (dark: the pad stays white)</div></div>
+<script src="mock.js"></script>
+<script>
+document.getElementById('s1').innerHTML = `<div class="desk" style="top:0;bottom:0"><div style="padding:0 4px;margin-top:8px">${formPage(404,600,['Example Fittings Ltd','Mei Lin','mei@exam',0],2)}</div></div>` + `<div style="position:absolute;top:0;left:0;right:0">${STATUS}</div>` + `
+ <div style="position:absolute;left:0;right:0;bottom:300px;height:48px;background:var(--sc);display:flex;align-items:center;padding:0 4px">
+   <div class="ib on"><span class="ms">keyboard_arrow_up</span></div><div class="ib on"><span class="ms">keyboard_arrow_down</span></div>
+   <div class="labelLarge ell" style="flex:1;padding-left:4px">Email · 3 of 9</div><span class="btn text">Done</span></div>` + KEYBOARD;
+const pad = (dark) => `${STATUS}
+ <div class="topbar"><div class="ib on"><span class="ms">close</span></div><div class="titleLarge" style="flex:1;padding-left:4px">Your signature</div><span class="btn text">Clear</span><span class="btn text">Done</span></div>
+ <div style="margin:16px;height:300px;background:#fff;border-radius:16px;position:relative;box-shadow:0 0 0 1px var(--outline-var)">
+   <div style="position:absolute;left:24px;right:24px;top:210px;height:1px;background:#8E8E96"></div>
+   <div style="position:absolute;left:24px;top:186px;font:400 20px Roboto;color:#8E8E96">×</div>
+   <svg style="position:absolute;left:0;top:0" width="380" height="300"><path d="M50 200 C 60 120, 80 110, 86 190 S 110 150, 128 170 S 150 205, 170 140 C 178 118, 186 196, 210 172 S 240 160, 262 168 S 300 178, 330 150" stroke="#1E1E22" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+ </div>
+ <div style="display:flex;justify-content:center;gap:16px;margin-top:4px"><div class="sw on" style="background:#1E1E22;box-shadow:0 0 0 2px var(--background),0 0 0 4px var(--on-surface)"></div><div class="sw" style="background:#1A6AE6"></div></div>
+ <div style="display:flex;justify-content:center;margin-top:20px"><div class="seg" style="height:40px;line-height:38px"><span class="on" style="padding:0 22px"><span class="ms s18">check</span>Draw</span><span style="padding:0 22px"><span class="ms s18">photo_camera</span>Photo</span></div></div>
+ <div class="bodySmall var" style="text-align:center;margin-top:16px">Kept on this phone only.</div>
+ <div class="gesture"></div>`;
+document.getElementById('s2').innerHTML = pad(false);
+document.getElementById('s3').innerHTML = pad(true);
+</script>
+</body></html>

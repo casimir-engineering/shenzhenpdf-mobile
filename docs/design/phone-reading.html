@@ -1,0 +1,79 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="sz.css"><title>Phone reading</title>
+<style>.pg{width:404px;height:571px}</style></head>
+<body>
+<template id="page1">
+  <div class="pg">
+    <div class="band"><h1>Desk Lamp Assembly Guide</h1><div class="sub">Model DL-2 · Sample kit instructions</div></div>
+    <div class="body">
+      <h2>Before you start</h2>
+      <p>This guide walks through building the DL-2 desk lamp in about twenty minutes. You need a 3 mm hex key, a small screwdriver and a clear table.</p>
+      <h2>Parts list</h2>
+      <table><tr><th>Part</th><th>Qty</th><th>Material</th></tr><tr><td>Weighted base</td><td>1</td><td>Cast iron</td></tr><tr><td>Arm segment</td><td>2</td><td>Aluminium</td></tr><tr><td>Hinge pin</td><td>3</td><td>Steel</td></tr><tr><td>Shade</td><td>1</td><td>Spun aluminium</td></tr><tr><td>Friction washer</td><td>3</td><td>PTFE</td></tr></table>
+      <h2>1. Unpack the parts</h2>
+      <p>Lay every part on a soft cloth and check them against the list. The friction washers are small and white; keep them in the bag until step 3.</p>
+      <p><span class="SEL">Tighten each hinge pin until the arm holds its position, then back it off a quarter turn so it still moves by hand.</span> Over-tightened pins wear the washers.</p>
+      <p><span class="CMT">The cable runs inside the lower arm.</span> Feed it through before fitting the base, or you will have to take the arm apart again.</p>
+      <svg width="360" height="120" viewBox="0 0 360 120"><ellipse cx="90" cy="108" rx="44" ry="8" fill="#e6ebf2" stroke="#222"/><line x1="90" y1="106" x2="130" y2="40" stroke="#222" stroke-width="2"/><line x1="130" y1="40" x2="200" y2="18" stroke="#222" stroke-width="2"/><circle cx="130" cy="40" r="5" fill="#2F7FE6"/><circle cx="200" cy="18" r="5" fill="#2F7FE6"/><polygon points="200,18 240,30 214,52" fill="#2F7FE6"/></svg>
+    </div>
+    <div class="foot"><span>Sample document. All names and figures are made up.</span><span>Page 12 of 48</span></div>
+  </div>
+</template>
+<template id="status"><div class="statusbar" style="background:var(--surface)"><span>9:41</span><span><span class="ms fill">wifi</span><span class="ms fill">battery_full</span></span></div></template>
+<template id="top">
+  <div class="topbar">
+    <div class="ib on"><span class="ms">arrow_back</span></div>
+    <div class="titleSmall ell" style="flex:1;padding-left:4px">Desk Lamp Assembly Guide.pdf</div>
+    <div class="ib" style="color:var(--tertiary)"><span class="ms">send</span></div>
+    <div class="ib"><span class="ms">more_vert</span></div>
+  </div>
+  <div class="tabstrip">
+    <div class="tab active"><span class="ms" style="color:var(--t-pdf)">picture_as_pdf</span><span class="ell">Desk Lamp Guide.pdf</span><span class="ms x">close</span></div>
+    <div class="tab"><span class="ms" style="color:var(--t-doc)">article</span><span class="ell">Project notes.md</span></div>
+  </div>
+</template>
+<template id="bar">
+  <div class="readbar">
+    <div class="pill"><span class="ms">search</span><span>Search in document</span></div>
+    <div class="ib"><span class="ms">menu_book</span></div>
+    <div class="ib" style="position:relative"><span class="ms">chat_bubble_outline</span><span class="cnt">3</span></div>
+    <div class="ib"><span class="ms">draw</span></div>
+  </div>
+</template>
+
+<!-- 1: chrome shown -->
+<div class="frame"><div class="phone light" id="f1"></div><div class="caption">Chrome shown (on open, tap, scroll back)</div></div>
+<!-- 2: chrome hidden, scrubbing -->
+<div class="frame"><div class="phone dark" id="f2"></div><div class="caption">Reading: chrome hidden, dragging the thumb (dark)</div></div>
+<!-- 3: selection menu -->
+<div class="frame"><div class="phone light" id="f3"></div><div class="caption">Selection and its menu</div></div>
+<script>
+const T = id => document.getElementById(id).content.cloneNode(true);
+function desk(top, bottom, scroll){ const d=document.createElement('div'); d.className='desk'; d.style.top=top+'px'; d.style.bottom=bottom+'px';
+  const inner=document.createElement('div'); inner.style.cssText='padding:8px 4px;margin-top:'+(-scroll)+'px'; inner.appendChild(T('page1')); inner.appendChild(T('page1')); d.appendChild(inner); return d; }
+// f1
+let f=document.getElementById('f1'); f.appendChild(desk(0,0,-112)); const tp=document.createElement('div'); tp.style.cssText='position:absolute;top:0;left:0;right:0';
+tp.appendChild(T('status')); tp.appendChild(T('top')); f.appendChild(tp); f.appendChild(T('bar'));
+f.querySelectorAll('.CMT').forEach((s,i)=>{ if(i==0) s.classList.add('hl','c'); });
+f.insertAdjacentHTML('beforeend','<div class="pin" style="top:494px;right:8px"><span class="ms fill">chat_bubble</span></div>');
+// f2
+f=document.getElementById('f2'); f.appendChild(desk(0,0,250));
+f.insertAdjacentHTML('beforeend',`<div class="thumbbar on" style="top:380px"></div>
+<div class="bubble" style="top:362px"><div class="minipg"></div><div><div class="titleSmall" style="font-variant-numeric:tabular-nums">Page 37</div><div class="bodySmall var ell" style="width:110px">4. Attach the shade</div></div></div>
+<div class="pagepill" style="bottom:28px">37 / 48</div><div class="gesture"></div>`);
+// f3
+f=document.getElementById('f3'); f.appendChild(desk(0,0,-112)); const tp3=document.createElement('div'); tp3.style.cssText='position:absolute;top:0;left:0;right:0';
+tp3.appendChild(T('status')); tp3.appendChild(T('top')); f.appendChild(tp3); f.appendChild(T('bar'));
+f.querySelectorAll('.SEL').forEach((s,i)=>{ if(i==0) s.classList.add('tsel'); });
+f.insertAdjacentHTML('beforeend',`<div class="handle l" style="top:481px;left:7px"></div><div class="handle r" style="top:503px;left:244px"></div>
+<div class="selmenu" style="top:408px;left:22px"><span class="it">Copy</span><span class="it"><span class="dot" style="background:#FFD43B"></span>Highlight</span><span class="it">Comment</span><span class="it">Search</span><span class="it" style="padding:0 6px"><span class="ms s20">more_vert</span></span></div>`);
+// place pin, handles and menu from the real text positions
+function rel(el, frame){ const a=el.getClientRects(), f=frame.getBoundingClientRect(); return {first:a[0], last:a[a.length-1], f}; }
+{ const fr=document.getElementById('f1'), r=rel(fr.querySelector('.hl.c'), fr); const pin=fr.querySelector('.pin'); pin.style.top=(r.first.top-r.f.top-5)+'px'; }
+{ const fr=document.getElementById('f3'), r=rel(fr.querySelector('.tsel'), fr);
+  const hl=fr.querySelector('.handle.l'), hr=fr.querySelector('.handle.r'), m=fr.querySelector('.selmenu');
+  hl.style.top=(r.first.bottom-r.f.top)+'px'; hl.style.left=(r.first.left-r.f.left-20)+'px';
+  hr.style.top=(r.last.bottom-r.f.top)+'px'; hr.style.left=(r.last.right-r.f.left)+'px';
+  m.style.top=(r.first.top-r.f.top-56)+'px'; }
+</script>
+</body></html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="sz.css"><title>Phone home</title></head>
+<body>
+<template id="home">
+  <div class="statusbar"><span>9:41</span><span><span class="ms fill">wifi</span><span class="ms fill">battery_full</span></span></div>
+  <div class="topbar bg">
+    <div class="titleLarge" style="flex:1;padding-left:16px">ShenzhenPDF</div>
+    <div class="ib"><span class="ms">folder_open</span></div>
+    <div class="ib"><span class="ms">more_vert</span></div>
+  </div>
+  <div class="tabstrip">
+    <div class="tab active"><span class="ms" style="color:var(--t-pdf)">picture_as_pdf</span><span class="ell">Desk Lamp Guide.pdf</span><span class="ms x">close</span></div>
+    <div class="tab"><span class="ms" style="color:var(--t-doc)">article</span><span class="ell">Project notes.md</span></div>
+  </div>
+
+  <div class="sechdr" style="margin-top:4px"><span class="titleMedium">Recent</span><span class="seeall">See all</span></div>
+  <div class="hrow">
+    <div class="rcard"><div class="mp"><i></i><b></b><span class="prog" style="width:38%"></span></div><div class="tileName" style="margin-top:6px;-webkit-line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden">Desk Lamp Assembly Guide.pdf</div><div class="bodySmall var">9:30</div></div>
+    <div class="rcard"><div class="mp md"><i></i><b></b><span class="prog" style="width:70%"></span></div><div class="tileName" style="margin-top:6px">Project notes.md</div><div class="bodySmall var">8:02</div></div>
+    <div class="rcard"><div class="mp" style="--h:#26A269"><i></i><b></b><span class="avatar fav" style="background:#C2185B;box-shadow:0 0 0 2px var(--background),0 0 0 3.5px var(--tertiary);width:18px;height:18px;font-size:9px">M</span></div><div class="tileName" style="margin-top:6px">Supplier contract.pdf</div><div class="bodySmall var">Yesterday</div></div>
+    <div class="rcard"><div class="mp" style="--h:#E66100"><i></i><b></b><span class="prog" style="width:100%"></span></div><div class="tileName" style="margin-top:6px">Load test report.pdf</div><div class="bodySmall var">Fri</div></div>
+  </div>
+
+  <div class="sechdr" style="margin-top:12px"><span class="titleMedium">On this device <span class="meta" style="font-weight:400;margin-left:6px">312</span></span></div>
+  <div class="chiprow">
+    <div class="chip on"><span class="ms">check</span>All</div><div class="chip">PDF</div><div class="chip">Markdown</div><div class="chip">Downloads</div><div class="chip">WeChat</div>
+  </div>
+  <div class="drow"><div class="mp" style="--h:#C01C28"><i></i><b></b></div><div style="min-width:0;flex:1"><div class="bodyLarge ell">Invoice 2026-118.pdf</div><div class="meta ell">WeChat · 184 KB · 9:12</div></div></div>
+  <div class="drow"><div class="mp" style="--h:#5E5C64"><i></i><b></b></div><div style="min-width:0;flex:1"><div class="bodyLarge ell">Hinge datasheet rev C.pdf</div><div class="meta ell">Downloads · 2.4 MB · Yesterday</div></div></div>
+  <div class="drow"><div class="mp md"><i></i><b></b></div><div style="min-width:0;flex:1"><div class="bodyLarge ell">Meeting 3 Dec.md</div><div class="meta ell">Documents · 6 KB · Wed</div></div></div>
+  <div class="drow"><div class="mp" style="--h:#9141AC"><i></i><b></b></div><div style="min-width:0;flex:1"><div class="bodyLarge ell">Shade drawing v2.pdf</div><div class="meta ell">WeChat · 820 KB · Tue</div></div></div>
+  <div class="drow"><div class="mp" style="--h:#26A269"><i></i><b></b></div><div style="min-width:0;flex:1"><div class="bodyLarge ell">Garden plan.pdf</div><div class="meta ell">Downloads · 1.1 MB · 28 Nov</div></div></div>
+
+  <div class="band">
+    <div class="pill"><span class="ms">search</span><span>Search documents</span></div>
+  </div>
+  <div class="gesture"></div>
+</template>
+<div class="frame"><div class="phone light" data-fill="home"></div><div class="caption">Light</div></div>
+<div class="frame"><div class="phone dark" data-fill="home"></div><div class="caption">Dark</div></div>
+<div class="frame"><div class="phone eink" data-fill="home"></div><div class="caption">E-ink (Boox)</div></div>
+<script>
+document.querySelectorAll('[data-fill]').forEach(el => el.appendChild(document.getElementById(el.dataset.fill).content.cloneNode(true)));
+</script>
+</body></html>

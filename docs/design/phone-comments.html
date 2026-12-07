@@ -1,0 +1,60 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="sz.css"><title>Phone comments</title></head>
+<body>
+<div class="frame"><div class="phone light" id="c1"></div><div class="caption">Writing a comment (from the selection menu)</div></div>
+<div class="frame"><div class="phone light" id="c2"></div><div class="caption">A comment thread (tap a pin)</div></div>
+<div class="frame"><div class="phone dark" id="c3"></div><div class="caption">Panels › Comments (dark)</div></div>
+<script src="mock.js"></script>
+<script>
+const desk = (html, t=40) => `<div class="desk" style="top:0;bottom:0"><div style="padding:${t}px 4px 0">${html}</div></div>`;
+const scrim = `<div style="position:absolute;inset:0;background:var(--scrim)"></div>`;
+const Q = `Slide a friction washer onto each hinge pin … <b>Tighten each hinge pin until the arm holds its position</b>, then back it off a quarter turn`;
+// c1: compose sheet over keyboard
+document.getElementById('c1').innerHTML = desk(guidePage(404,600,{cmt:1}), 28) + STATUS.replace('background:var(--surface)','background:transparent') + scrim + `
+ <div class="sheet" style="bottom:300px;padding:0 20px 12px">
+   <div class="handlebar"></div>
+   <div class="quote" style="margin-top:6px">${Q}</div>
+   <div style="margin-top:16px;border-bottom:1px solid var(--outline-var);padding-bottom:8px;font-size:16px;line-height:22px">Which torque do we give the factory? “By hand” won't pass their QC sheet.<span style="display:inline-block;width:2px;height:18px;background:var(--primary);vertical-align:middle;margin-left:2px"></span></div>
+   <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><span class="btn text">Cancel</span><span class="btn filled">Comment</span></div>
+ </div>` + KEYBOARD;
+// c2: thread sheet
+document.getElementById('c2').innerHTML = desk(guidePage(404,600,{cmt:1}), 28) + STATUS.replace('background:var(--surface)','background:transparent') + scrim + `
+ <div class="sheet" style="bottom:0;height:560px;padding:0 0 20px">
+   <div class="handlebar"></div>
+   <div style="display:flex;align-items:center;gap:12px;padding:4px 8px 8px 20px">
+     <div class="av" style="background:#1A6AE6">R</div>
+     <div style="flex:1"><div class="titleSmall">Raph</div><div class="meta">Today 14:02 · page 4</div></div>
+     <div class="ib"><span class="ms">more_vert</span></div></div>
+   <div style="padding:0 20px"><div class="quote">${Q}</div>
+   <div class="bodyMedium" style="margin-top:12px">Which torque do we give the factory? “By hand” won't pass their QC sheet.</div></div>
+   <div style="margin:16px 20px 0 36px;border-left:2px solid var(--outline-var);padding-left:14px">
+     <div style="display:flex;gap:10px;align-items:center"><div class="av" style="background:#C2185B;width:28px;height:28px;font-size:12px">M</div><div><div class="titleSmall">Mei Lin</div><div class="meta">Today 15:40</div></div></div>
+     <div class="bodyMedium" style="margin-top:6px">0.6 N·m on the hinge pins, measured on the sample from last week. I'll add it to the drawing.</div>
+   </div>
+   <div style="position:absolute;left:0;right:0;bottom:28px;padding:0 16px">
+     <div style="display:flex;gap:8px;margin-bottom:12px"><span class="btn outlined" style="color:var(--on-surface)"><span class="ms s18" style="margin-right:6px">check_circle</span>Resolve</span></div>
+     <div class="pill" style="height:48px;border-radius:24px;justify-content:space-between;padding-right:6px"><span>Reply</span><span class="ib" style="color:var(--primary)"><span class="ms">send</span></span></div>
+   </div>
+ </div>`;
+// c3: comments panel sheet (dark)
+const row = (av, col, name, time, pg, q, txt, rep, res) => `<div class="crow" style="${res?'opacity:.75':''}">
+  <div class="av" style="background:${col}">${av}</div>
+  <div style="flex:1;min-width:0">
+    <div style="display:flex;align-items:center;gap:6px">${res?'<span class="ms s16" style="color:var(--success)">check_circle</span>':''}<span class="titleSmall">${name}</span><span class="meta">· ${time}</span><span class="meta" style="margin-left:auto">p. ${pg}</span></div>
+    <div class="quote" style="margin-top:6px;font-size:13px;line-height:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${q}</div>
+    <div class="bodyMedium" style="margin-top:6px;${res?'color:var(--on-surface-var)':''}">${txt}</div>
+    ${rep?`<div class="labelMedium" style="color:var(--primary);margin-top:6px">${rep}</div>`:''}
+  </div></div>`;
+document.getElementById('c3').innerHTML = desk(guidePage(404,600,{cmt:1}), 28) + STATUS.replace('background:var(--surface)','background:transparent') + scrim + `
+ <div class="sheet" style="bottom:0;height:610px">
+   <div class="handlebar"></div>
+   <div style="display:flex;border-bottom:1px solid var(--outline-var);height:48px;align-items:stretch;padding:0 4px">
+     ${['Outline','Pages','Comments','Versions','Friends'].map(t=>`<div style="flex:1;display:flex;align-items:center;justify-content:center;font:500 14px Roboto;color:${t=='Comments'?'var(--primary)':'var(--on-surface-var)'};${t=='Comments'?'box-shadow:inset 0 -3px 0 var(--primary)':''}">${t}</div>`).join('')}
+   </div>
+   <div class="chiprow" style="padding-top:12px"><div class="chip on"><span class="ms">check</span>Open</div><div class="chip">All</div></div>
+   ${row('R','#1A6AE6','Raph','14:02',4,'<b>Tighten each hinge pin until the arm holds its position</b>','Which torque do we give the factory? “By hand” won\'t pass their QC sheet.','1 reply')}
+   ${row('M','#C2185B','Mei Lin','Yesterday',6,'<b>Spun aluminium</b>','Can we price a steel shade as well? Same size.','')}
+   ${row('R','#1A6AE6','Raph','Tue',9,'<b>Check that the lamp holds its position at full reach</b>','Add the test weight: 450 g at the shade.','2 replies')}
+ </div>`;
+</script>
+</body></html>
