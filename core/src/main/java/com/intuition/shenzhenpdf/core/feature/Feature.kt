@@ -70,6 +70,9 @@ interface Navigator {
     fun back()
     /** A short message at the bottom of the screen, with an optional action. */
     fun showMessage(text: String, actionLabel: String? = null, action: (() -> Unit)? = null)
+
+    /** Opens search in the active document with [text] typed in (the selection menu's Search). */
+    fun searchFor(text: String) {}
 }
 
 val LocalNavigator = androidx.compose.runtime.staticCompositionLocalOf<Navigator> {
@@ -100,6 +103,10 @@ class SidePanel(
     val available: (OpenDoc?) -> Boolean = { it != null },
     /** A number shown on the panel's tab (e.g. open comments), or null. */
     val badge: (@Composable (OpenDoc) -> Int?)? = null,
+    /** Also gets its own button in the phone's bottom reading bar (Comments). */
+    val quickAccess: Boolean = false,
+    /** Tablet left pane: shown as the pinned row at the bottom instead of in the icon row (Friends). */
+    val footer: Boolean = false,
     val content: @Composable (OpenDoc?) -> Unit,
 )
 
@@ -110,6 +117,10 @@ interface DocAction {
     val order: Int get() = Order.MIDDLE
     /** True puts it in the toolbar when there is room; otherwise it goes in the overflow menu. */
     val prominent: Boolean get() = false
+    /** Goes to a person (Send to a friend): drawn in Friends' jade, and kept in the phone's top bar. */
+    val accent: Boolean get() = false
+    /** For on/off commands (Night mode): whether it is on now, shown as a check in menus. Null: not a toggle. */
+    val checked: (@Composable (OpenDoc) -> Boolean)? get() = null
     fun isAvailable(doc: OpenDoc): Boolean = true
     /** Runs on the main thread; launch long work in [ActionContext.launch]. */
     fun run(context: ActionContext, doc: OpenDoc)
@@ -137,6 +148,10 @@ class DocMode(
     /** Whether to enter this mode by itself when the document opens (e.g. Fill & Sign on a PDF with a form). */
     val autoEnter: suspend (OpenDoc) -> Boolean = { false },
     val onExit: suspend (OpenDoc) -> Unit = {},
+    /** Its name in the mode switch at the top while a mode is on ("Draw | Fill & Sign"). */
+    val label: String = title,
+    /** Drawn at the end of the shell's top bar while this mode is on (Undo, Redo). */
+    val actions: @Composable (OpenDoc) -> Unit = {},
     val toolbar: @Composable (OpenDoc) -> Unit,
 )
 

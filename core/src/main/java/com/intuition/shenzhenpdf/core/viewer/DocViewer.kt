@@ -73,6 +73,10 @@ interface DocViewer {
 
     /** Releases memory and native handles. The tab is gone. */
     fun close()
+
+    /** Ctrl+= / Ctrl+- / Ctrl+0 and the tablet's zoom buttons: [step] +1 zooms in, -1 out, 0 back to the
+     *  default (PDF: fit width; text: the text size setting's step). Default: nothing. */
+    fun zoomBy(step: Int) {}
 }
 
 sealed interface ViewerState {

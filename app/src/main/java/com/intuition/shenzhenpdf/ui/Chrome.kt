@@ -60,6 +60,7 @@ import com.intuition.shenzhenpdf.core.doc.OpenDoc
 import com.intuition.shenzhenpdf.docs.PaneLayout
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import com.intuition.shenzhenpdf.core.ui.LocalEink
 
 /** The strip of open tabs. Tap shows a tab; long press: close, open in the other pane. */
 @OptIn(ExperimentalFoundationApi::class)
