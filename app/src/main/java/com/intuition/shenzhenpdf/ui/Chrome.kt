@@ -2,6 +2,7 @@ package com.intuition.shenzhenpdf.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -56,16 +58,19 @@ import androidx.compose.ui.unit.dp
 import com.intuition.shenzhenpdf.core.AppGraph
 import com.intuition.shenzhenpdf.core.doc.OpenDoc
 import com.intuition.shenzhenpdf.docs.PaneLayout
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 
 /** The strip of open tabs. Tap shows a tab; long press: close, open in the other pane. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TabStrip(state: ShellState, tabs: List<OpenDoc>, layout: PaneLayout) {
     val listState = rememberLazyListState()
+    val eink = LocalEink.current
     val focusedId = if (layout.home) null else layout.focusedId()
     LaunchedEffect(focusedId, tabs.size) {
         val i = tabs.indexOfFirst { it.id == focusedId }
-        if (i >= 0) listState.animateScrollToItem(i)
+        if (i >= 0) { if (eink) listState.scrollToItem(i) else listState.animateScrollToItem(i) }
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         LazyRow(
@@ -89,6 +94,7 @@ fun TabStrip(state: ShellState, tabs: List<OpenDoc>, layout: PaneLayout) {
                                     else -> MaterialTheme.colorScheme.surfaceContainer
                                 },
                             )
+                            .then(if (eink && inFocused) Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(8.dp)) else Modifier)
                             .combinedClickable(onClick = { state.ws.show(doc) }, onLongClick = { menu = true })
                             .padding(start = 12.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -125,7 +131,23 @@ fun DocToolbar(state: ShellState, doc: OpenDoc) {
     val mode by doc.mode.collectAsState()
     var overflow by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp)
+                // Swipe along the toolbar to go to the next or previous tab.
+                .pointerInput(doc.id) {
+                    var dx = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dx = 0f },
+                        onDragEnd = {
+                            val tabs = state.ws.tabs.value
+                            val i = tabs.indexOfFirst { it.id == doc.id }
+                            val n = if (dx < -120f) i + 1 else if (dx > 120f) i - 1 else i
+                            tabs.getOrNull(n)?.takeIf { n != i }?.let { state.ws.show(it) }
+                        },
+                    ) { change, d -> change.consume(); dx += d }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (state.wide) {
                 IconButton(onClick = { state.leftOpen = !state.leftOpen }) {
                     Icon(if (state.leftOpen) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.ViewSidebar, if (state.leftOpen) "Hide side panel" else "Show side panel")
@@ -167,6 +189,7 @@ fun DocToolbar(state: ShellState, doc: OpenDoc) {
                         val other = state.ws.tabs.value.firstOrNull { it.id != doc.id }
                         if (other != null) state.ws.split(doc, other)
                     })
+                    DropdownMenuItem(text = { Text("Save a copy…") }, onClick = { overflow = false; state.saveCopy(doc) })
                     DropdownMenuItem(text = { Text("Close") }, onClick = { overflow = false; state.closeTab(doc) })
                     DropdownMenuItem(
                         text = { Text("Settings") }, leadingIcon = { Icon(Icons.Rounded.Settings, null) },
@@ -182,7 +205,7 @@ fun DocToolbar(state: ShellState, doc: OpenDoc) {
 @Composable
 fun availablePanels(doc: OpenDoc?): List<PanelEntry> {
     val features = remember(doc?.id) { AppGraph.features.sidePanels().filter { runCatching { it.available(doc) }.getOrDefault(false) } }
-    return listOf(PanelEntry(PANEL_DOCUMENTS, "Documents", Icons.Rounded.Home, null)) +
+    return listOf(PanelEntry(PANEL_DOCUMENTS, "Documents", Icons.Rounded.FolderOpen, null)) +
         features.map { PanelEntry(it.id, it.title, it.icon, it) }
 }
 

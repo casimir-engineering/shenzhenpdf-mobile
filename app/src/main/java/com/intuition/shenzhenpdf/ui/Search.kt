@@ -66,7 +66,7 @@ fun SearchBar(state: ShellState, doc: OpenDoc) {
     val focus = remember { FocusRequester() }
     val query = state.searchQuery
 
-    LaunchedEffect(state.searchFocusTick) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(state.searchFocusTick) { delay(30); runCatching { focus.requestFocus() } }
     LaunchedEffect(doc.id, query) {
         progress = null
         current = -1

@@ -5,6 +5,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.compose.runtime.withFrameNanos
+import com.intuition.shenzhenpdf.core.doc.OpenDoc
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -38,13 +43,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var copyOf: OpenDoc? = null
+    private val copyPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
+        val doc = copyOf ?: return@registerForActivityResult
+        copyOf = null
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri, "wt")!!.use { out -> doc.file.inputStream().use { it.copyTo(out) } }
+                }.isSuccess
+            }
+            state.showMessage(if (ok) "Copy saved." else "The copy couldn't be saved there.")
+        }
+    }
+
+    fun saveCopy(doc: OpenDoc) {
+        copyOf = doc
+        copyPicker.launch(doc.ref.name)
+    }
+
     fun openPicker() {
         picker.launch(arrayOf("application/pdf", "text/markdown", "text/x-markdown", "text/plain", "application/octet-stream"))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        state = ShellState(this, lifecycleScope, SnackbarHostState(), ::openPicker)
+        state = ShellState(this, lifecycleScope, SnackbarHostState(), ::openPicker, ::saveCopy)
         setContent {
             val theme by AppGraph.settings.flow(CoreSettings.theme).collectAsState("system")
             val eink by AppGraph.settings.flow(CoreSettings.einkMode).collectAsState(false)
@@ -56,6 +81,16 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                     else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
                 )
+            }
+            val keepOn by AppGraph.settings.flow(AppSettings.keepScreenOn).collectAsState(false)
+            val active by AppGraph.workspace.active.collectAsState()
+            LaunchedEffect(keepOn, active != null) {
+                if (keepOn && active != null) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                (application as ShenzhenPdfApp).startServices()
             }
             ShenzhenPdfTheme(theme, eink) {
                 BackHandler { state.back() }

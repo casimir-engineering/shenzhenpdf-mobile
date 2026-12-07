@@ -45,7 +45,7 @@ object Links {
                 when {
                     address.startsWith("http://") || address.startsWith("https://") -> {
                         state.showMessage("Downloading…")
-                        Uri.fromFile(download(address))
+                        Uri.fromFile(download(address)).also { state.snackbar.currentSnackbarData?.dismiss() }
                     }
                     address.startsWith("/") -> Uri.fromFile(File(address))
                     else -> Uri.parse(address)
