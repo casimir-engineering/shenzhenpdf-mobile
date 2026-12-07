@@ -19,5 +19,5 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 dependencies {
     implementation(project(":core"))
-
+    implementation("androidx.webkit:webkit:1.14.0")
 }
