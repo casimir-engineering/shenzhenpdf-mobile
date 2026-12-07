@@ -4,6 +4,7 @@
 (function () {
   const N = window.SZNative || {
     ready() {}, outline() {}, position() {}, selection() {}, link() {}, commentTap() {}, log() {},
+    scrolled() {}, tapped() {},
   };
   const content = document.getElementById('content');
   const state = {
@@ -66,6 +67,13 @@
   function renderMarkdown(src) {
     const html = md.render(stripFrontMatter(src));
     content.innerHTML = DOMPurify.sanitize(html, purifyConfig);
+    // Tables fill the column and scroll sideways on their own when wider.
+    for (const t of content.querySelectorAll('table')) {
+      const box = document.createElement('div');
+      box.className = 'table';
+      t.parentNode.insertBefore(box, t);
+      box.appendChild(t);
+    }
     for (const cb of content.querySelectorAll('input')) {
       if (cb.type !== 'checkbox') cb.remove(); else { cb.disabled = false; cb.tabIndex = -1; cb.addEventListener('click', e => e.preventDefault()); }
     }
@@ -206,10 +214,29 @@
   }
 
   function restorePlace(p) {
+    quiet();
     const b = blockForLine(p.line);
     if (!b) { window.scrollTo(0, p.y || 0); return; }
     window.scrollTo(0, b.getBoundingClientRect().top + window.scrollY + (p.off || 0));
   }
+
+  // ---------- Scrolling, for the app's bars ----------
+  // Moves the app makes (jumps, reloads, text size) are not the person scrolling: they never hide the bars.
+  let quietUntil = 0;
+  function quiet() { quietUntil = performance.now() + 250; lastY = window.scrollY; }
+  let lastY = 0, scrollFrame = 0;
+  window.addEventListener('scroll', () => {
+    if (scrollFrame) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      const y = window.scrollY;
+      const dy = y - lastY;
+      lastY = y;
+      if (dy === 0 || performance.now() < quietUntil) return;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      N.scrolled(dy, y <= 0, y >= max - 2);
+    });
+  }, { passive: true });
 
   // ---------- Position ----------
   let posTimer = 0;
@@ -387,6 +414,7 @@
   function scrollToEl(el, center) {
     const r = el.getBoundingClientRect();
     const y = r.top + window.scrollY - (center ? window.innerHeight / 3 : 12);
+    quiet();
     window.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
     setTimeout(reportPosition, 60);
   }
@@ -441,6 +469,7 @@
     const p = String(token).split(':');
     if (p[0] !== 'md') return false;
     const line = +p[1] || 1, off = +p[2] || 0;
+    quiet();
     const b = blockForLine(line);
     if (b) window.scrollTo(0, b.getBoundingClientRect().top + window.scrollY + off);
     else window.scrollTo(0, (+p[3] || 0) * (document.documentElement.scrollHeight - window.innerHeight));
@@ -464,13 +493,22 @@
       N.link(a.href);
       return;
     }
-    if (cm && !hasSelection()) { N.commentTap(cm.getAttribute('data-cid')); }
+    if (cm) { if (!hasSelection() && !selAtTouch) N.commentTap(cm.getAttribute('data-cid')); return; }
+    // A plain tap on the page: the app shows or hides its bars. Not the tap that ends a selection.
+    if (selAtTouch || hasSelection() || performance.now() - selClearedAt < 600) return;
+    if (e.target.closest && e.target.closest('input, summary, .katex, .mermaid svg a')) return;
+    N.tapped();
   });
+  let selAtTouch = false, selClearedAt = 0, hadSel = false;
+  document.addEventListener('touchstart', () => { selAtTouch = hasSelection(); }, { passive: true, capture: true });
 
   // ---------- Selection ----------
   function hasSelection() { const s = getSelection(); return s && !s.isCollapsed && s.toString().trim() !== ''; }
   let selTimer = 0;
   document.addEventListener('selectionchange', () => {
+    const now = hasSelection();
+    if (hadSel && !now) selClearedAt = performance.now();
+    hadSel = now;
     clearTimeout(selTimer);
     selTimer = setTimeout(reportSelection, 180);
   });
@@ -503,6 +541,32 @@
 
   function clearSelection() { const s = getSelection(); if (s) s.removeAllRanges(); }
 
+  // Selects the section around the selection (from its heading to the next heading of the same or a higher
+  // level), or the whole document when it has no headings.
+  function selectSection() {
+    const s = getSelection();
+    const at = s && s.rangeCount ? s.getRangeAt(0).startContainer : content.firstChild;
+    const range = document.createRange();
+    let start = null, end = null;
+    if (state.headings.length) {
+      let i = -1;
+      for (let k = 0; k < state.headings.length; k++) {
+        const h = state.headings[k].el;
+        if (h === at || h.contains(at) || (h.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING)) i = k; else break;
+      }
+      if (i >= 0) {
+        start = state.headings[i].el;
+        for (let k = i + 1; k < state.headings.length; k++) {
+          if (state.headings[k].level <= state.headings[i].level) { end = state.headings[k].el; break; }
+        }
+      } else end = state.headings[0].el;
+    }
+    if (start) range.setStartBefore(start); else range.setStart(content, 0);
+    if (end) range.setEndBefore(end); else range.setEnd(content, content.childNodes.length);
+    s.removeAllRanges();
+    s.addRange(range);
+  }
+
   // ---------- Comments ----------
   function applyComments() {
     unwrap('mark.sz-comment');
@@ -530,18 +594,24 @@
     return out.join('\n\n');
   }
 
-  function setLook(dark, bg, fontPx) {
+  // The app's theme: colours (CSS colours by variable name), dark, eink, text size and the room its bars take.
+  function setTheme(t) {
+    const dark = !!t.dark;
     const changed = dark !== state.dark;
     state.dark = dark;
-    document.documentElement.classList.toggle('dark', dark);
-    document.getElementById('hljs-light').disabled = dark;
-    document.getElementById('hljs-dark').disabled = !dark;
-    if (bg) document.documentElement.style.setProperty('--bg', bg);
-    if (fontPx) {
-      const place = state.rendered ? currentPlace() : null;
-      document.documentElement.style.setProperty('--fs', fontPx + 'px');
-      if (place) restorePlace(place);
-    }
+    const root = document.documentElement;
+    root.classList.toggle('dark', dark);
+    root.classList.toggle('eink', !!t.eink);
+    document.getElementById('hljs-light').disabled = dark || !!t.eink;
+    document.getElementById('hljs-dark').disabled = !dark || !!t.eink;
+    const place = state.rendered ? currentPlace() : null;
+    for (const k in t.colors) root.style.setProperty('--' + k, t.colors[k]);
+    root.style.setProperty('--fs', t.fontPx + 'px');
+    root.style.setProperty('--mono-fs', (t.fontPx * 14 / 17).toFixed(2) + 'px');
+    root.style.setProperty('--pad-x', t.padX + 'px');
+    root.style.setProperty('--pad-top', t.padTop + 'px');
+    root.style.setProperty('--pad-bottom', t.padBottom + 'px');
+    if (place) restorePlace(place);
     if (changed && state.rendered && state.kind === 'markdown' && content.querySelector('.mermaid')) {
       const place = currentPlace();
       renderMarkdown(state.source); collectHeadings(); applyComments(); restorePlace(place);
@@ -550,7 +620,8 @@
 
   window.Viewer = {
     render: (src, kind, lang, keep) => render(src, kind, lang, keep),
-    setLook: setLook,
+    setTheme: (json) => setTheme(JSON.parse(json)),
+    selectSection: selectSection,
     search: search,
     showSearchResult: showSearchResult,
     clearSearch: clearSearch,
