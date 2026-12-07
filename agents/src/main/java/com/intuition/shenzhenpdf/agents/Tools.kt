@@ -199,7 +199,8 @@ object Tools {
 
     /** A document named by an agent: an open tab, or a URI to open. */
     private class Named(val tab: OpenDoc?, val uri: Uri, val path: String?) {
-        val label: String get() = tab?.ref?.let { it.path ?: it.name } ?: path ?: uri.toString()
+        /** For the activity log: the name the person knows the document by. */
+        val label: String get() = tab?.ref?.name ?: path?.substringAfterLast('/') ?: uri.lastPathSegment ?: uri.toString()
     }
 
     private fun expandPath(t: String): String {
