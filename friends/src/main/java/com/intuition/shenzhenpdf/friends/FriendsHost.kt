@@ -95,9 +95,6 @@ object FriendsHost : SZFriends.Listener {
                 runCatching { SZFriends.attach(activity) }.onFailure { Log.e(TAG, "attach", it) }
                 attached = true
                 takeIntent(activity.intent)
-                // FriendsFeature's BackgroundService starts the core after the first frame; should the app not start
-                // its services, the core starts here after this activity's first frame all the same.
-                activity.window.decorView.post { start() }
                 activity.addOnNewIntentListener { takeIntent(it) }
             }
             override fun onActivityStarted(activity: Activity) {}
