@@ -17,7 +17,7 @@
         android:name=".ShenzhenPdfApp"
         android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.ShenzhenPdf"
         android:requestLegacyExternalStorage="true"
         android:networkSecurityConfig="@xml/network_security"
