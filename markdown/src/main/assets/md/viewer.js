@@ -67,7 +67,7 @@
     const html = md.render(stripFrontMatter(src));
     content.innerHTML = DOMPurify.sanitize(html, purifyConfig);
     for (const cb of content.querySelectorAll('input')) {
-      if (cb.type !== 'checkbox') cb.remove(); else cb.disabled = true;
+      if (cb.type !== 'checkbox') cb.remove(); else { cb.disabled = false; cb.tabIndex = -1; cb.addEventListener('click', e => e.preventDefault()); }
     }
     const mer = content.querySelectorAll('.mermaid');
     if (mer.length) runMermaid(mer);
@@ -242,9 +242,30 @@
         return NodeFilter.FILTER_ACCEPT;
       },
     });
-    let n;
-    while ((n = walker.nextNode())) { nodes.push({ node: n, start: text.length }); text += n.data; }
+    let n, last = null;
+    while ((n = walker.nextNode())) {
+      const blk = n.parentElement.closest(BLOCKS);
+      if (blk !== last && text.length) text += SEP;
+      last = blk;
+      nodes.push({ node: n, start: text.length });
+      text += n.data;
+    }
     return { nodes, text };
+  }
+  const SEP = '\u2029';
+  const BLOCKS = 'p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote,dt,dd,figcaption,.ln,.math,div';
+  // Text before / after an offset, within its own block, whitespace collapsed.
+  function ctxBefore(text, pos, n) {
+    let s = text.slice(Math.max(0, pos - n), pos);
+    const i = s.lastIndexOf(SEP);
+    if (i >= 0) s = s.slice(i + 1);
+    return s.replace(/\s+/g, ' ').trimStart();
+  }
+  function ctxAfter(text, pos, n) {
+    let s = text.slice(pos, pos + n);
+    const i = s.indexOf(SEP);
+    if (i >= 0) s = s.slice(0, i);
+    return s.replace(/\s+/g, ' ').trimEnd();
   }
 
   function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -337,9 +358,9 @@
     for (let i = found.length - 1; i >= 0; i--) {
       const f = found[i];
       const node = nodeAt(idx, f.start).node;
-      const before = idx.text.slice(Math.max(0, f.start - 50), f.start).replace(/\s+/g, ' ').trimStart();
+      const before = ctxBefore(idx.text, f.start, 50);
       const match = idx.text.slice(f.start, f.end).replace(/\s+/g, ' ');
-      const after = idx.text.slice(f.end, f.end + 70).replace(/\s+/g, ' ').trimEnd();
+      const after = ctxAfter(idx.text, f.end, 70);
       const path = headingPathAt(node);
       results[i] = {
         context: before + match + after, matchStart: before.length, matchEnd: before.length + match.length,
@@ -466,9 +487,8 @@
       if (e.node === range.startContainer) start = e.start + range.startOffset;
       if (e.node === range.endContainer) end = e.start + range.endOffset;
     }
-    const clean = (x) => x.replace(/\s+/g, ' ');
-    const before = start >= 0 ? clean(idx.text.slice(Math.max(0, start - 60), start)).trimStart() : '';
-    const after = end >= 0 ? clean(idx.text.slice(end, end + 60)).trimEnd() : '';
+    const before = start >= 0 ? ctxBefore(idx.text, start, 60) : '';
+    const after = end >= 0 ? ctxAfter(idx.text, end, 60) : '';
     const rects = range.getClientRects();
     const first = rects.length ? rects[0] : range.getBoundingClientRect();
     const last = rects.length ? rects[rects.length - 1] : first;

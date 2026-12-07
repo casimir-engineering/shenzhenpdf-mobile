@@ -66,7 +66,7 @@ li + li { margin-top: .25em; }
 li > p { margin-bottom: .4em; }
 blockquote { margin-left: 0; padding: 0 1em; color: var(--muted); border-left: .25em solid var(--rule); }
 .task-list-item { list-style: none; margin-left: -1.4em; }
-.task-list-item-checkbox { width: 1em; height: 1em; margin: 0 .45em 0 0; vertical-align: -.1em; accent-color: var(--link); }
+.task-list-item-checkbox { width: 1em; height: 1em; margin: 0 .45em 0 0; vertical-align: -.1em; accent-color: var(--link); pointer-events: none; }
 
 code, pre, kbd { font-family: "JetBrains Mono", "Roboto Mono", "Droid Sans Mono", monospace; }
 :not(pre) > code { font-size: .87em; background: var(--code-chip); padding: .12em .35em; border-radius: 5px; }
