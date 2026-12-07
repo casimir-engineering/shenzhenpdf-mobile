@@ -1,0 +1,109 @@
+/* ShenzhenPDF Markdown and text viewer. Colours follow the desktop ShenzhenPDF's Markdown theme. */
+:root {
+  --fs: 16px;
+  --bg: #ffffff;
+  --text: #1f2328;
+  --muted: #59636e;
+  --link: #0969da;
+  --code-chip: #eff1f2;
+  --code-box: #f6f8fa;
+  --code-stroke: #d0d7de;
+  --rule: #d1d9e0;
+  --th: #eaeef2;
+  --stripe: #fafbfc;
+  --search: rgba(255, 213, 0, .45);
+  --search-current: #ff9632;
+  --comment: rgba(255, 200, 60, .28);
+  --comment-line: #d4a017;
+  --flash: rgba(9, 105, 218, .16);
+  --sel: rgba(9, 105, 218, .25);
+  color-scheme: light;
+}
+:root.dark {
+  --bg: #1e1e1e;
+  --text: #dcddde;
+  --muted: #999999;
+  --link: #7f6df2;
+  --code-chip: #2a2a2a;
+  --code-box: #262626;
+  --code-stroke: #363636;
+  --rule: #333333;
+  --th: #262626;
+  --stripe: #232323;
+  --search: rgba(255, 213, 0, .30);
+  --search-current: #c26a00;
+  --comment: rgba(255, 200, 60, .16);
+  --comment-line: #a07a10;
+  --flash: rgba(127, 109, 242, .22);
+  --sel: rgba(127, 109, 242, .35);
+  color-scheme: dark;
+}
+html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: var(--fs)/1.6 -apple-system, "Roboto", "Noto Sans", "Noto Sans CJK SC", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overflow-wrap: break-word;
+}
+::selection { background: var(--sel); }
+#content { max-width: 46em; margin: 0 auto; padding: 1.1em 1.15em 40vh; box-sizing: border-box; }
+#content > :first-child { margin-top: 0; }
+
+h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.5em 0 .6em; font-weight: 650; scroll-margin-top: .6em; }
+h1 { font-size: 1.85em; padding-bottom: .25em; border-bottom: 1px solid var(--rule); }
+h2 { font-size: 1.45em; padding-bottom: .25em; border-bottom: 1px solid var(--rule); }
+h3 { font-size: 1.2em; }
+h4 { font-size: 1.05em; }
+h5, h6 { font-size: .95em; color: var(--muted); }
+p, ul, ol, blockquote, table, pre, .code, .math, .mermaid, dl { margin: 0 0 1em; }
+a { color: var(--link); text-decoration: none; }
+a:active { text-decoration: underline; }
+a.header-anchor { color: inherit; }
+img { max-width: 100%; height: auto; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 1.6em 0; }
+ul, ol { padding-left: 1.6em; }
+li + li { margin-top: .25em; }
+li > p { margin-bottom: .4em; }
+blockquote { margin-left: 0; padding: 0 1em; color: var(--muted); border-left: .25em solid var(--rule); }
+.task-list-item { list-style: none; margin-left: -1.4em; }
+.task-list-item-checkbox { width: 1em; height: 1em; margin: 0 .45em 0 0; vertical-align: -.1em; accent-color: var(--link); pointer-events: none; }
+
+code, pre, kbd { font-family: "JetBrains Mono", "Roboto Mono", "Droid Sans Mono", monospace; }
+:not(pre) > code { font-size: .87em; background: var(--code-chip); padding: .12em .35em; border-radius: 5px; }
+pre { font-size: .84em; line-height: 1.5; background: var(--code-box); border: 1px solid var(--code-stroke);
+      border-radius: 8px; padding: .8em 1em; overflow-x: auto; }
+pre code.hljs { background: transparent; padding: 0; overflow: visible; }
+
+table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; width: max-content; }
+th, td { border: 1px solid var(--rule); padding: .35em .7em; text-align: left; vertical-align: top; }
+th { background: var(--th); font-weight: 650; }
+tr:nth-child(2n) td { background: var(--stripe); }
+
+.math { overflow-x: auto; overflow-y: hidden; }
+eq { display: inline; }
+eqn { display: block; overflow-x: auto; text-align: center; }
+section.eqno { display: flex; align-items: center; }
+section.eqno > eqn { flex: 1; }
+.katex { font-size: 1.08em; }
+.mermaid { text-align: center; overflow-x: auto; }
+.mermaid svg { max-width: 100%; height: auto; }
+.mermaid.pending { color: var(--muted); font-size: .85em; white-space: pre-wrap; text-align: left; }
+.footnotes { font-size: .9em; color: var(--muted); }
+.footnotes-sep { margin-top: 2em; }
+
+/* Plain text and code files */
+body.text #content { max-width: none; padding: .6em 0 40vh; }
+pre.source { border: 0; border-radius: 0; background: transparent; margin: 0; padding: 0; font-size: .86em;
+             overflow: visible; white-space: pre-wrap; word-break: break-word; counter-reset: none; }
+pre.source .ln { display: block; position: relative; padding: 0 .9em 0 4.2em; min-height: 1.5em; }
+pre.source .ln::before { content: attr(data-line); position: absolute; left: 0; width: 3.3em; text-align: right;
+                         color: var(--muted); opacity: .6; user-select: none; -webkit-user-select: none; }
+
+/* Marks */
+mark { background: none; color: inherit; }
+mark.sz-search { background: var(--search); border-radius: 2px; }
+mark.sz-search.current { background: var(--search-current); color: #000; }
+mark.sz-comment { background: var(--comment); border-bottom: 2px solid var(--comment-line); }
+mark.sz-flash { background: var(--flash); border-radius: 2px; transition: background .6s; }
+.sz-flash-block { background: var(--flash); border-radius: 4px; transition: background .6s; }
+.sz-fade { background: transparent !important; }
