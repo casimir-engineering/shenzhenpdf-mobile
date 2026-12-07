@@ -69,6 +69,13 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
     private val _recents = MutableStateFlow<List<RecentDoc>>(emptyList())
     override val recents: StateFlow<List<RecentDoc>> = _recents
 
+    /** How far through each recent document the person got (0..1), by key. */
+    private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val progress: StateFlow<Map<String, Float>> = _progress
+
+    /** PDFs and Markdown files on the device, for the home screen. */
+    val device = DeviceDocs(context)
+
     private val viewers = HashMap<String, DocViewer>()
     private val trackers = HashMap<String, Job>()
     /** Where each tab was last, as DocPosition.toResume, for the session file. */
@@ -145,13 +152,13 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
         }
         viewers[doc.id] = v
         @OptIn(FlowPreview::class)
-        trackers[doc.id] = AppGraph.scope.launch {
+        trackers[doc.id] = AppGraph.scope.launch(Dispatchers.Main) {
             v.position.sample(1000).collect { p ->
-                if (p.toResume.isNotEmpty()) {
-                    resumes[doc.id] = p.toResume
-                    updateRecent(doc.ref.key) { it.copy(resume = p.toResume) }
-                    saveSession()
-                }
+                if (p.toResume.isNotEmpty()) resumes[doc.id] = p.toResume
+                val fraction = if (p.pageCount != null && p.pageCount!! > 1) p.page.toFloat() / (p.pageCount!! - 1) else p.fraction
+                _progress.value = _progress.value + (doc.ref.key to fraction.coerceIn(0f, 1f))
+                updateRecent(doc.ref.key) { it.copy(resume = p.toResume.ifEmpty { it.resume }) }
+                saveSession()
             }
         }
         return v
@@ -277,6 +284,16 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
         val item = RecentDoc(ref, System.currentTimeMillis(), old?.resume, old?.thumbnail)
         _recents.value = (listOf(item) + _recents.value.filter { it.ref.key != ref.key }).take(MAX_RECENTS)
         saveRecents()
+        refreshThumbnail(ref)
+    }
+
+    /** Makes the recent's first-page picture once the document has had time to open. */
+    fun refreshThumbnail(ref: DocRef, delayMs: Long = 1500) {
+        AppGraph.scope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            val f = DocPreviews.thumbnail(ref) ?: return@launch
+            withContext(Dispatchers.Main) { updateRecent(ref.key) { it.copy(thumbnail = f) } }
+        }
     }
 
     fun updateRecent(key: String, change: (RecentDoc) -> RecentDoc) {
@@ -286,12 +303,13 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
 
     private fun saveRecents() {
         val snapshot = _recents.value
+        val prog = _progress.value
         AppGraph.scope.launch(Dispatchers.IO) {
             saveLock.withLock {
                 val arr = JSONArray()
                 snapshot.forEach { r ->
                     arr.put(refJson(r.ref).put("openedAt", r.openedAt).put("resume", r.resume ?: "")
-                        .put("thumb", r.thumbnail?.absolutePath ?: ""))
+                        .put("thumb", r.thumbnail?.absolutePath ?: "").put("fraction", (prog[r.ref.key] ?: -1f).toDouble()))
                 }
                 writeAtomic(recentsFile, arr.toString())
             }
@@ -300,13 +318,15 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
 
     private fun loadRecents(): List<RecentDoc> = runCatching {
         val arr = JSONArray(recentsFile.readText())
+        val prog = HashMap<String, Float>()
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
+            o.optDouble("fraction", -1.0).takeIf { it >= 0 }?.let { prog[refOf(o).key] = it.toFloat() }
             RecentDoc(
                 refOf(o), o.optLong("openedAt"), o.optString("resume").ifEmpty { null },
                 o.optString("thumb").ifEmpty { null }?.let(::File)?.takeIf { it.isFile },
             )
-        }
+        }.also { _progress.value = prog }
     }.getOrDefault(emptyList())
 
     // ---- Session (tabs, split, positions) ----

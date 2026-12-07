@@ -24,6 +24,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.intuition.shenzhenpdf.core.AppGraph
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import kotlinx.coroutines.launch
 
 /** A full-screen page (Settings or a feature's screen) over the shell, with a back arrow. */
 @Composable
@@ -64,5 +76,39 @@ fun PageTop(state: ShellState, title: String) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { state.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** First run: offers All files access, with "Not now". */
+@Composable
+fun FirstRunScreen(state: ShellState) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun done() { scope.launch { AppGraph.settings.set(com.intuition.shenzhenpdf.AppSettings.firstRunDone, true) } }
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(Modifier.weight(1f).widthIn(max = 480.dp), verticalArrangement = Arrangement.Center) {
+            Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(24.dp))
+            Text("See all your documents", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                buildAnnotatedString {
+                    append("Allow access to all files and ShenzhenPDF lists every PDF and Markdown file on this device, " +
+                        "and keeps comments and versions next to your documents. On the next screen, turn on ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Allow access to manage all files") }
+                    append(".")
+                },
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Without it you can still open documents shared from other apps, or pick one with the folder button.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Button(onClick = { done(); requestAllFilesAccess(state.activity) }, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) { Text("Continue") }
+        TextButton(onClick = { done() }, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) { Text("Not now") }
     }
 }
