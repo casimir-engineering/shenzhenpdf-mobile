@@ -353,12 +353,16 @@ private fun findIn(ref: DocRef, text: String, q: String): List<TextHit> {
     var at = lower.indexOf(q)
     var n = 0
     while (at >= 0 && out.size < 3) {
-        val s = (at - 40).coerceAtLeast(0)
-        val e = (at + q.length + 60).coerceAtMost(text.length)
+        // Keep the snippet within its page.
+        val pageStart = text.lastIndexOf('\u000C', at) + 1
+        val pageEnd = text.indexOf('\u000C', at).let { if (it < 0) text.length else it }
+        val s = (at - 40).coerceAtLeast(pageStart)
+        val e = (at + q.length + 60).coerceAtMost(pageEnd)
         val raw = text.substring(s, e)
         val snippet = raw.replace('\n', ' ').replace('\u000C', ' ')
         val page = if (ref.kind == DocKind.PDF) text.substring(0, at).count { it == '\u000C' } else null
-        out += TextHit(ref, (if (s > 0) "…" else "") + snippet, (if (s > 0) 1 else 0) + at - s, (if (s > 0) 1 else 0) + at - s + q.length, page, n)
+        val lead = if (s > pageStart) 1 else 0
+        out += TextHit(ref, (if (lead == 1) "…" else "") + snippet, lead + at - s, lead + at - s + q.length, page, n)
         n++
         at = lower.indexOf(q, at + q.length)
     }

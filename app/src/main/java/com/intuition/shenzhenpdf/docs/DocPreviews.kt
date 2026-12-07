@@ -107,7 +107,8 @@ object DocPreviews {
         val src = readable(ref) ?: return@withContext null
         val key = ref.key + "@" + src.lastModified()
         texts.get(key)?.let { return@withContext it }
-        val open = AppGraph.workspace.tabs.value.firstOrNull { it.ref.key == ref.key }
+        // PDFs are read here (page breaks marked with \u000C, for page numbers); other kinds as their viewer shows them.
+        val open = if (ref.kind == DocKind.PDF) null else AppGraph.workspace.tabs.value.firstOrNull { it.ref.key == ref.key }
         val t = (open?.let { AppGraph.workspace.viewer(it) }?.let { v -> runCatching { v.text(null) }.getOrNull() })
             ?: gate.withPermit { runCatching { readText(ref, src) }.getOrNull() }
             ?: return@withContext null
