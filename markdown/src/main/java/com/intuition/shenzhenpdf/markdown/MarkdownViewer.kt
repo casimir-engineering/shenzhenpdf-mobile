@@ -494,10 +494,15 @@ class MarkdownViewer(override val doc: OpenDoc) : DocViewer {
         val moved = target != saved
         if (moved) { w.scrollTo(0, target); delay(220) }
         val loc = IntArray(2).also { w.getLocationInWindow(it) }
-        val full = Bitmap.createBitmap(w.width, w.height, Bitmap.Config.ARGB_8888)
+        // The window's pixels: leave out the phone's bars where they lie over the page.
+        val dens = w.resources.displayMetrics.density
+        val c = chrome?.takeIf { it.shown }
+        val top = ((c?.topInset?.value ?: 0f) * dens).toInt().coerceIn(0, w.height / 2)
+        val bottom = ((c?.bottomInset?.value ?: 0f) * dens).toInt().coerceIn(0, w.height / 2)
+        val full = Bitmap.createBitmap(w.width, w.height - top - bottom, Bitmap.Config.ARGB_8888)
         val ok = suspendCancellableCoroutine { cont ->
             PixelCopy.request(
-                activity.window, Rect(loc[0], loc[1], loc[0] + w.width, loc[1] + w.height), full,
+                activity.window, Rect(loc[0], loc[1] + top, loc[0] + w.width, loc[1] + w.height - bottom), full,
                 { cont.resume(it == PixelCopy.SUCCESS) }, main,
             )
         }
