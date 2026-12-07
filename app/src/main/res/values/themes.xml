@@ -4,7 +4,11 @@
         <item name="android:windowBackground">@color/window</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- Text selection handles and cursors in Markdown pages and system text fields. -->
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlActivated">@color/accent</item>
+        <item name="android:textColorHighlight">#4D0B66D9</item>
     </style>
-    <color name="window">#FFF7F7F5</color>
-    <color name="launcher_bg">#FFE5484D</color>
+    <color name="window">#FFFAFAFB</color>
+    <color name="accent">#FF0B66D9</color>
 </resources>

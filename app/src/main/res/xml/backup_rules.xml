@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 10 and 11. Same as data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="file" path="signatures" />
+    <exclude domain="file" path="work" />
+    <exclude domain="file" path="thumbs" />
+    <exclude domain="file" path="downloads" />
+</full-backup-content>

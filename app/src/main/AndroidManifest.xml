@@ -22,7 +22,9 @@
         android:requestLegacyExternalStorage="true"
         android:networkSecurityConfig="@xml/network_security"
         android:enableOnBackInvokedCallback="true"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules">
 
         <meta-data
             android:name="com.intuition.updates.repo"

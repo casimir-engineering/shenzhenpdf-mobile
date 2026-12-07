@@ -61,8 +61,37 @@ class ShellState(
 
     fun openSearch() {
         if (ws.active.value == null) return
+        if (wide) { leftPanel = PANEL_SEARCH; leftOpen = true }
         searchOpen = true
         searchFocusTick++
+    }
+
+    override fun searchFor(text: String) {
+        searchQuery = text.trim().replace(Regex("\\s+"), " ").take(200)
+        sheetPanel = null
+        openSearch()
+    }
+
+    /** The reading chrome on phones (bars that hide while reading). */
+    val chrome = ShellChrome(activity.resources.displayMetrics.density)
+
+    private var lastSheet: String? = null
+    fun rememberSheetPanel(id: String) { lastSheet = id }
+    /** The panel the Panels button opens: the last one used, else the first. */
+    fun lastSheetPanel(panels: List<com.intuition.shenzhenpdf.core.feature.SidePanel>): String =
+        panels.firstOrNull { it.id == lastSheet }?.id ?: panels.first().id
+
+    /** Shares the document's file through the Android share sheet. */
+    fun share(doc: OpenDoc) {
+        runCatching {
+            val f = doc.ref.path?.let { java.io.File(it) }?.takeIf { it.canRead() } ?: doc.file
+            val uri = androidx.core.content.FileProvider.getUriForFile(activity, activity.packageName + ".files", f)
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType(doc.ref.mime ?: if (doc.ref.kind == com.intuition.shenzhenpdf.core.doc.DocKind.PDF) "application/pdf" else "text/plain")
+                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.startActivity(android.content.Intent.createChooser(send, doc.ref.name))
+        }.onFailure { showMessage("This document can't be shared from here.") }
     }
 
     fun closeSearch() {
@@ -95,9 +124,9 @@ class ShellState(
 
     // ---- Navigator ----
 
-    override fun openScreen(route: String, arg: String) { pages += Page.Screen(route, arg) }
+    override fun openScreen(route: String, arg: String) { sheetPanel = null; pages += Page.Screen(route, arg) }
 
-    override fun openSettings(pageId: String?) { pages += Page.Settings(pageId) }
+    override fun openSettings(pageId: String?) { sheetPanel = null; pages += Page.Settings(pageId) }
 
     override fun openPanel(panelId: String) {
         pages.clear()
@@ -138,8 +167,49 @@ class ShellState(
     override fun showMessage(text: String, actionLabel: String?, action: (() -> Unit)?) {
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val r = snackbar.showSnackbar(text, actionLabel, duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short)
+            if (actionLabel == null) { snackbar.showSnackbar(text, duration = SnackbarDuration.Short); return@launch }
+            // 8 s when there is something to do (Undo, Back to page 12).
+            val timer = launch {
+                kotlinx.coroutines.delay(8000)
+                snackbar.currentSnackbarData?.takeIf { it.visuals.message == text }?.dismiss()
+            }
+            val r = snackbar.showSnackbar(text, actionLabel, duration = SnackbarDuration.Indefinite)
+            timer.cancel()
             if (r == SnackbarResult.ActionPerformed) action?.invoke()
         }
     }
+}
+
+/**
+ * Phone reading chrome: hides as the person reads forward, comes back on scrolling back, at either end of the
+ * document, or with a tap on the page (DESIGN.md § 9). While [locked] (a mode, search, a sheet) it stays.
+ */
+class ShellChrome(private val density: Float) : com.intuition.shenzhenpdf.core.ui.PageChrome() {
+    var locked = false
+        set(v) { field = v; if (v) shown = true }
+    /** E-ink: no hiding on scroll, only the centre tap. */
+    var eink = false
+    private var forward = 0f
+    private var back = 0f
+
+    override fun scrolled(dyPx: Float, atStart: Boolean, atEnd: Boolean) {
+        if (locked) return
+        if (atStart || atEnd) { shown = true; forward = 0f; back = 0f; return }
+        if (eink) return
+        if (dyPx > 0) {
+            back = 0f; forward += dyPx
+            if (forward > 24 * density) shown = false
+        } else if (dyPx < 0) {
+            forward = 0f; back -= dyPx
+            if (back > 64 * density) shown = true
+        }
+    }
+
+    override fun tapped() {
+        if (locked) return
+        shown = !shown
+        forward = 0f; back = 0f
+    }
+
+    fun reset() { shown = true; forward = 0f; back = 0f }
 }

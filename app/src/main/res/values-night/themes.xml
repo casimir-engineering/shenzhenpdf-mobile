@@ -4,6 +4,10 @@
         <item name="android:windowBackground">@color/window</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlActivated">@color/accent</item>
+        <item name="android:textColorHighlight">#6666A8FF</item>
     </style>
-    <color name="window">#FF141414</color>
+    <color name="window">#FF222226</color>
+    <color name="accent">#FF66A8FF</color>
 </resources>

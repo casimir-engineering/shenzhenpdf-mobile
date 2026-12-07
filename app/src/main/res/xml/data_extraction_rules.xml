@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: cloud backup and device-to-device transfer. Signatures stay on this phone only; Friends and AI access
+     keep their keys in no_backup already. Working copies and thumbnails are rebuilt, so they are not carried. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="signatures" />
+        <exclude domain="file" path="work" />
+        <exclude domain="file" path="thumbs" />
+        <exclude domain="file" path="downloads" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="signatures" />
+        <exclude domain="file" path="work" />
+        <exclude domain="file" path="thumbs" />
+        <exclude domain="file" path="downloads" />
+    </device-transfer>
+</data-extraction-rules>

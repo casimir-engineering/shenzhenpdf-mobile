@@ -107,13 +107,23 @@ object Shortcuts {
                     return true
                 }
                 KeyEvent.KEYCODE_COMMA -> { state.openSettings(); return true }
+                KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_NUMPAD_ADD -> return zoom(state, +1)
+                KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> return zoom(state, -1)
+                KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> return zoom(state, 0)
             }
         }
+        if (e.keyCode == KeyEvent.KEYCODE_F9 && state.wide) { state.leftOpen = !state.leftOpen; return true }
         if (e.keyCode == KeyEvent.KEYCODE_ESCAPE) {
             val something = state.pages.isNotEmpty() || state.sheetPanel != null || state.searchOpen ||
                 ws.active.value?.mode?.value != null
             if (something) { state.back(); return true }
         }
         return false
+    }
+
+    private fun zoom(state: ShellState, step: Int): Boolean {
+        val doc = state.ws.active.value ?: return false
+        state.ws.viewer(doc)?.zoomBy(step) ?: return false
+        return true
     }
 }

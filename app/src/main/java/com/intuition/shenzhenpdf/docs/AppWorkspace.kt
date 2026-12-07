@@ -120,7 +120,8 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
         background: Boolean,
     ): OpenDoc {
         val ref = files.resolve(uri)
-        if (!newTab) {
+        // One document, one tab, even when asked for a new one: two tabs saving into one PDF could damage it.
+        run {
             val existing = withContext(Dispatchers.Main) { _tabs.value.firstOrNull { it.ref.key == ref.key } }
             if (existing != null) {
                 withContext(Dispatchers.Main) {
@@ -380,6 +381,7 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
         for (i in 0 until arr.length()) {
             val t = arr.getJSONObject(i)
             val ref = refOf(t)
+            if (docs.any { it.first.ref.key == ref.key }) continue
             val stored = File(t.optString("file"))
             val file = withContext(Dispatchers.IO) {
                 if (stored.isFile) stored else runCatching { files.localFile(ref) }.getOrNull()
@@ -390,7 +392,12 @@ class AppWorkspace(private val context: Context, private val files: AppDocFiles)
         }
         if (docs.isEmpty()) return
         _tabs.value = docs.map { it.first } + _tabs.value.filter { t -> docs.none { it.first.ref.key == t.ref.key } }
-        docs.forEach { (d, r) -> viewerFor(d); if (r.isNotEmpty()) { resumes[d.id] = r; goToWhenReady(d, DocTarget.Resume(r)) } }
+        docs.forEach { (d, r) ->
+            viewerFor(d)
+            if (r.isNotEmpty()) { resumes[d.id] = r; goToWhenReady(d, DocTarget.Resume(r)) }
+            // A form comes back in Fill & Sign, as when it was first opened.
+            AppGraph.scope.launch { autoEnterMode(d) }
+        }
         val ids = docs.map { it.first.id }.toSet()
         val first = o.optString("first").takeIf { it in ids }
         val second = o.optString("second").takeIf { it in ids && first != null && it != first }

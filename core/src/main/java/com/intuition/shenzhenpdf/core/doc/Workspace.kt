@@ -23,8 +23,8 @@ interface Workspace {
     val recents: StateFlow<List<RecentDoc>>
 
     /**
-     * Opens [uri] (file: or content:) and returns its tab. If the document is already open its tab is focused
-     * (unless [newTab]). [target] moves to a page/heading/quote once shown. [inOtherPane] opens it in the second
+     * Opens [uri] (file: or content:) and returns its tab. If the document is already open its tab is focused:
+     * one document is never in two tabs (two tabs saving into one PDF could damage it), so [newTab] is ignored. [target] moves to a page/heading/quote once shown. [inOtherPane] opens it in the second
      * pane (splitting the window if needed). [background] opens it without taking focus (agents use this).
      */
     suspend fun open(

@@ -92,8 +92,7 @@ object Tools {
         tool("open", "Show a document (a path, content: URI, or an http(s) URL, which is downloaded first) in a tab, at a page, " +
             "heading or quote. It opens behind what the person is doing unless front is true. Answers the tab id.",
             place(false).put("file", s("Path, content: URI, http(s) URL, or tab id."))
-                .put("front", b("Bring the app and this tab to the front. Default false."))
-                .put("new_tab", b("Open a second tab even if it is already open. Default false.")), listOf("file"))
+                .put("front", b("Bring the app and this tab to the front. Default false.")), listOf("file"))
         tool("close", "Close the tabs showing a document.", JSONObject().put("file", file), listOf("file"))
         tool("goto", "Move an open (or newly opened, in background) document to a page, heading or quote, and mark the passage for a moment.",
             place(true), listOf("file"))
@@ -400,17 +399,17 @@ object Tools {
     private suspend fun open(args: JSONObject, grant: Grant, touched: MutableList<String>): JSONObject {
         val f = args.optString("file").trim()
         val front = args.optBoolean("front", false)
-        val newTab = args.optBoolean("new_tab", false)
         val doc: OpenDoc
         if (f.startsWith("http://", true) || f.startsWith("https://", true)) {
             touched += f
-            doc = openUri(download(f), null, background = !front, newTab = true)
+            doc = openUri(download(f), null, background = !front, newTab = false)
         } else {
             val n = named(f)
             touched += n.label
             checkScope(n, grant)
             if (n.tab == null && n.path != null && !File(n.path).isFile) throw ToolError("not-found", "No document at ${n.path}")
-            doc = if (n.tab != null && !newTab) n.tab else openUri(n.uri, null, background = !front, newTab = newTab)
+            // One document, one tab: two tabs writing to one PDF could damage it.
+            doc = n.tab ?: openUri(n.uri, null, background = !front, newTab = false)
         }
         val v = viewer(doc)
         if (front) withContext(Dispatchers.Main) { ws.focus(doc) }
