@@ -242,6 +242,11 @@ object PdfComments {
 
     private fun now() = Date((System.currentTimeMillis() / 1000) * 1000)
 
+    /** The current time as a PDF date string in UTC, as the desktop writes it ("D:20261207165254Z"). */
+    private fun pdfNow(): String =
+        java.text.SimpleDateFormat("'D:'yyyyMMddHHmmss'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(now())
+
     /** A highlight over [quads] (page points), with [text] as its note when given. */
     fun addHighlight(pdf: PDFDocument, page: Int, quads: List<RectF>, text: String?, author: String) {
         val p = pdf.loadPage(page) as PDFPage
@@ -287,7 +292,12 @@ object PdfComments {
         dict.put("Type", pdf.newName("Annot"))
         dict.put("Subtype", pdf.newName("Text"))
         fill(dict)
-        val ref = pdf.addObject(dict)
+        // addObject gives back the dictionary itself here, not a reference to the new object; Annots must hold
+        // the reference, or readers see a second, unnumbered copy.
+        val added = pdf.addObject(dict)
+        val ref = if (added.isIndirect) added else pdf.newIndirect(pdf.countObjects() - 1, 0).also {
+            check(it.resolve().get("Contents").asString() == dict.get("Contents").asString()) { "The comment could not be saved." }
+        }
         var annots = page.getObject().get("Annots")
         if (annots.isNull) {
             annots = pdf.newArray()
@@ -308,7 +318,7 @@ object PdfComments {
             d.put("Open", false)
             if (author.isNotEmpty()) d.put("T", author)
             d.put("Contents", text)
-            val now = now(); d.put("CreationDate", now); d.put("M", now)
+            val now = pdfNow(); d.put("CreationDate", now); d.put("M", now)
         }
     }
 
@@ -324,7 +334,7 @@ object PdfComments {
             d.put("F", 30)
             if (author.isNotEmpty()) d.put("T", author)
             d.put("Contents", "$state set by ${author.ifEmpty { "ShenzhenPDF" }}")
-            val now = now(); d.put("CreationDate", now); d.put("M", now)
+            val now = pdfNow(); d.put("CreationDate", now); d.put("M", now)
         }
     }
 

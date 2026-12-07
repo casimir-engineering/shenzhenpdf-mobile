@@ -173,6 +173,7 @@ object Review : ReviewService {
         val order = MdCommentsFormat.sorted(st.comments)
         s.all = order.map { c -> toComment(c, st.ids[st.comments.indexOf(c)]) }
         s.allPdf = emptyList()
+        if (AppGraph.isDebugBuild) Log.d(TAG, "comments ${s.key}: " + s.all.joinToString { "${it.id}${if (it.placed) "" else "(unplaced)"}" })
         s.publish()
     }
 
@@ -212,6 +213,7 @@ object Review : ReviewService {
         val items = session(s.doc).usePdf { PdfComments.load(it) } ?: emptyList()
         s.allPdf = items
         s.all = items.filter { it.inReplyTo < 0 }.map { top -> toComment(top, items) }
+        if (AppGraph.isDebugBuild) Log.d(TAG, "comments ${s.key}: " + items.joinToString { "${it.id}/${it.objNum}/irt${it.inReplyTo}" })
         s.publish()
     }
 
@@ -228,12 +230,22 @@ object Review : ReviewService {
         val session = session(doc)
         val result = s.mutex.withLock {
             val r = session.usePdf(block) ?: error("Comments can only be added to PDF files.")
-            session.save()
+            saveFresh(session)
             session.invalidate(page ?: -1)
             loadPdf(s)
             r
         }
         return result
+    }
+
+    /**
+     * Saves, then reopens the file. MuPDF appends each save to the file, but a document kept open after an
+     * appended save writes the next one with offsets from before it, which breaks the file (readers then
+     * repair it and drop the newest annotations). Reopening after each save keeps the offsets right.
+     */
+    private suspend fun saveFresh(session: PdfSession) {
+        session.save()
+        session.reload()
     }
 
     private suspend fun changePdfComment(doc: OpenDoc, id: String, block: (PDFDocument, PdfItem) -> Unit): Comment {
@@ -342,6 +354,7 @@ object Review : ReviewService {
             s.publish()
         }
         return {
+            if (AppGraph.isDebugBuild) Log.d(TAG, "undo delete $commentId active=${job.isActive}")
             job.cancel()
             s.hidden.value = s.hidden.value - commentId
             s.publish()
@@ -370,7 +383,7 @@ object Review : ReviewService {
                 for (item in doomed.reversed()) PdfComments.delete(pdf, item)
                 doomed.isNotEmpty()
             } ?: false
-            if (changed) { session.save(); session.invalidate() }
+            if (changed) { saveFresh(session); session.invalidate() }
             loadPdf(s)
         }
     }
