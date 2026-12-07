@@ -37,13 +37,59 @@ class PdfSession internal constructor(val doc: OpenDoc) {
     private val _invalidated = MutableSharedFlow<Int>(extraBufferCapacity = 64)
     val invalidated: SharedFlow<Int> = _invalidated
 
+    /** The password that unlocked the document, kept so [reload] can unlock it again. */
+    @Volatile
+    private var password: String? = null
+
+    /** True while the document waits for its password ([unlock]); pages cannot be read until then. */
+    @Volatile
+    var needsPassword: Boolean = false
+        private set
+
     /** Runs [block] on this document's thread with the open document (opening it on first use). */
-    suspend fun <T> use(block: (Document) -> T): T = withContext(thread) {
-        val d = document ?: Document.openDocument(doc.file.absolutePath).also {
-            document = it
-            pageCount.value = it.countPages()
+    suspend fun <T> use(block: (Document) -> T): T = withContext(thread) { block(openOnThread()) }
+
+    /** Tries [pw] on a password-protected document; true when it opens (or needed none). */
+    suspend fun unlock(pw: String): Boolean = withContext(thread) {
+        val d = openOnThread()
+        if (!needsPassword) return@withContext true
+        if (!d.authenticatePassword(pw)) return@withContext false
+        password = pw
+        needsPassword = false
+        pageCount.value = d.countPages()
+        true
+    }
+
+    private fun openOnThread(): Document {
+        document?.let { return it }
+        val d = openFile()
+        document = d
+        needsPassword = d.needsPassword() && !(password?.let { d.authenticatePassword(it) } ?: false)
+        if (!needsPassword) pageCount.value = d.countPages()
+        return d
+    }
+
+    /** Opens [OpenDoc.file]: by name first, then by content (working copies without an extension, HEIC photos). */
+    private fun openFile(): Document {
+        val f = doc.file
+        val first = runCatching { return Document.openDocument(f.absolutePath) }.exceptionOrNull()
+        if (doc.ref.kind == com.intuition.shenzhenpdf.core.doc.DocKind.IMAGE) {
+            // Formats MuPDF cannot read (HEIC...): decode with Android and hand MuPDF a JPEG.
+            val bmp = runCatching {
+                android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f)) { dec, _, _ ->
+                    dec.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            }.getOrNull()
+            if (bmp != null) {
+                val out = java.io.ByteArrayOutputStream()
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out)
+                bmp.recycle()
+                return Document.openDocument(out.toByteArray(), "image/jpeg")
+            }
         }
-        block(d)
+        val magic = doc.ref.mime ?: if (doc.ref.kind == com.intuition.shenzhenpdf.core.doc.DocKind.PDF) "application/pdf" else null
+        if (magic != null) runCatching { return Document.openDocument(f.readBytes(), magic) }
+        throw first ?: IllegalStateException("cannot open ${f.name}")
     }
 
     /** [use] for PDF-only work (annotations, forms); null for images and other formats. */
