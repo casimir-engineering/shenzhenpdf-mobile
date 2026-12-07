@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -167,6 +168,7 @@ fun DocToolbar(state: ShellState, doc: OpenDoc) {
                         val other = state.ws.tabs.value.firstOrNull { it.id != doc.id }
                         if (other != null) state.ws.split(doc, other)
                     })
+                    DropdownMenuItem(text = { Text("Save a copy…") }, onClick = { overflow = false; state.saveCopy(doc) })
                     DropdownMenuItem(text = { Text("Close") }, onClick = { overflow = false; state.closeTab(doc) })
                     DropdownMenuItem(
                         text = { Text("Settings") }, leadingIcon = { Icon(Icons.Rounded.Settings, null) },
@@ -182,7 +184,7 @@ fun DocToolbar(state: ShellState, doc: OpenDoc) {
 @Composable
 fun availablePanels(doc: OpenDoc?): List<PanelEntry> {
     val features = remember(doc?.id) { AppGraph.features.sidePanels().filter { runCatching { it.available(doc) }.getOrDefault(false) } }
-    return listOf(PanelEntry(PANEL_DOCUMENTS, "Documents", Icons.Rounded.Home, null)) +
+    return listOf(PanelEntry(PANEL_DOCUMENTS, "Documents", Icons.Rounded.FolderOpen, null)) +
         features.map { PanelEntry(it.id, it.title, it.icon, it) }
 }
 

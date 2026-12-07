@@ -53,6 +53,7 @@ import com.intuition.shenzhenpdf.core.feature.LocalNavigator
 import com.intuition.shenzhenpdf.core.viewer.PasswordCapable
 import com.intuition.shenzhenpdf.core.viewer.ViewerState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 /** The whole window: left pane (wide), tabs, toolbar, search bar, the panes; pages and overlays above. */
 @Composable
@@ -86,6 +87,11 @@ fun Shell(state: ShellState) {
                 }
             }
             state.pages.lastOrNull()?.let { PageHost(state, it) }
+            val firstDone by AppGraph.settings.flow(com.intuition.shenzhenpdf.AppSettings.firstRunDone).collectAsState(true)
+            if (!firstDone && active == null && state.pages.isEmpty() &&
+                !(AppGraph.docFiles as com.intuition.shenzhenpdf.docs.AppDocFiles).hasAllFilesAccess()
+            ) FirstRunScreen(state)
+            active?.let { d -> UnsavedWatcher(state, d) }
             if (!wide) PanelSheet(state, active)
             remember { AppGraph.features.overlays() }.forEach { o -> key(o.id) { o.content() } }
             SnackbarHost(state.snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).imePadding())
@@ -204,5 +210,18 @@ private fun PasswordPrompt(viewer: PasswordCapable) {
             )
             Button(onClick = submit, enabled = pw.isNotEmpty(), modifier = Modifier.padding(top = 8.dp)) { Text("Open") }
         }
+    }
+}
+
+/** When changes can't be written to the original (a read-only share), offers to save a copy, once per tab. */
+@Composable
+private fun UnsavedWatcher(state: ShellState, doc: OpenDoc) {
+    androidx.compose.runtime.LaunchedEffect(doc.id) {
+        doc.dirty.first { dirty ->
+            if (!dirty) return@first false
+            kotlinx.coroutines.delay(1500)
+            doc.dirty.value && !AppGraph.docFiles.canWrite(doc.ref)
+        }
+        state.showMessage("Your changes can't be saved to the original file.", "Save a copy") { state.saveCopy(doc) }
     }
 }

@@ -36,6 +36,8 @@ class ShellState(
     val scope: CoroutineScope,
     val snackbar: SnackbarHostState,
     val openPicker: () -> Unit,
+    /** Asks where to save a copy of the document, then writes it there. */
+    val saveCopy: (OpenDoc) -> Unit,
 ) : Navigator {
     val ws: AppWorkspace get() = AppGraph.workspace as AppWorkspace
 
@@ -82,7 +84,7 @@ class ShellState(
     }
 
     fun openRecent(r: com.intuition.shenzhenpdf.core.doc.RecentDoc, inOtherPane: Boolean = false) {
-        val uri = r.ref.path?.let { Uri.fromFile(java.io.File(it)) } ?: r.ref.uri
+        val uri = r.ref.path?.let { java.io.File(it) }?.takeIf { it.canRead() }?.let { Uri.fromFile(it) } ?: r.ref.uri
         open(uri, r.resume?.let { DocTarget.Resume(it) }, inOtherPane)
     }
 
