@@ -3,6 +3,8 @@ package com.intuition.shenzhenpdf.annotate.fill
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -30,13 +32,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.intuition.shenzhenpdf.annotate.TextBoxDialog
+import com.intuition.shenzhenpdf.core.AppGraph
+import com.intuition.shenzhenpdf.core.viewer.DocTarget
 import com.intuition.shenzhenpdf.pdf.PageOverlayScope
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -206,6 +213,7 @@ private fun PageOverlayScope.FieldEditor(f: Field, st: FillState) {
     val d = LocalDensity.current
     var text by remember(f.page, f.index) { mutableStateOf(f.value) }
     val focus = remember { FocusRequester() }
+    var bottomInRoot by remember { mutableStateOf(0f) }
     val h = (f.rect[3] - f.rect[1]) * scale
     val fontPx = if (f.multiline) 12f * scale else (h * 0.62f).coerceAtMost(16f * scale)
     // Whatever is typed is kept when the editor goes away (Next, Done, a tap elsewhere).
@@ -223,9 +231,21 @@ private fun PageOverlayScope.FieldEditor(f: Field, st: FillState) {
             .background(Color.White)
             .background(Color(0x143D7BFF))
             .padding(horizontal = 2.dp)
+            .onGloballyPositioned { bottomInRoot = it.positionInRoot().y + it.size.height }
             .focusRequester(focus),
     )
     LaunchedEffect(f.page, f.index) { focus.requestFocus() }
+    // Keep the field above the keyboard: when the keyboard covers it, scroll it near the top.
+    val imeBottom = WindowInsets.ime.getBottom(d)
+    val viewH = LocalView.current.height
+    LaunchedEffect(f.page, f.index, imeBottom) {
+        if (imeBottom <= 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(150) // the keyboard is still sliding in while this changes
+        if (bottomInRoot > viewH - imeBottom - with(d) { 8.dp.toPx() }) {
+            val y = ((f.rect[1] - 48f) / pageHeight).coerceAtLeast(0f)
+            AppGraph.workspace.viewer(doc)?.goTo(DocTarget.Page(f.page, y))
+        }
+    }
 }
 
 private fun inside(p: Offset, r: FloatArray, tol: Float) =
