@@ -127,8 +127,8 @@ internal object PdfWriter {
         dev.fillPath(path, false, Matrix.Identity(), ColorSpace.DeviceRGB, rgb(m.color), m.opacity, 0)
         dev.close()
         dev.destroy()
+        // Sets /AP and /Rect together; changing the rect afterwards would make MuPDF redraw it at an even width.
         a.setAppearance(list)
-        a.setRect(bounds)
     }
 
     // A circle as four Béziers, drawn clockwise (screen coordinates) like every quad below, so the union fills.
