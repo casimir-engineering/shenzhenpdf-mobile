@@ -24,7 +24,8 @@ object PdfFeature : Feature {
                 title = "Outline",
                 icon = Icons.AutoMirrored.Outlined.List,
                 order = Order.EARLY,
-                available = { doc -> isPdf(doc) && PdfViewer.live[doc!!.id]?.outline?.value?.isNotEmpty() == true },
+                // Offered until the document turns out to have no outline (the app may ask before it has opened).
+                available = { doc -> isPdf(doc) && PdfViewer.live[doc!!.id].let { it == null || !it.outlineLoaded || it.outline.value.isNotEmpty() } },
                 content = { doc -> doc?.let { PdfViewer.live[it.id] }?.let { OutlinePanel(it) } },
             ),
             SidePanel(

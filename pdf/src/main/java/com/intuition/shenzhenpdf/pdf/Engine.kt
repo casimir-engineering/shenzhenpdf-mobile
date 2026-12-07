@@ -353,38 +353,78 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
     }
 }
 
-/** Search helpers on the document thread. */
-internal object TextOps {
-    fun search(st: StructuredText, query: String, matchCase: Boolean): Array<Array<com.artifex.mupdf.fitz.Quad>> =
-        st.search(query, if (matchCase) StructuredText.SEARCH_EXACT else StructuredText.SEARCH_IGNORE_CASE) ?: emptyArray()
-
-    /** Lines of a hit merged into one rectangle each, in page points relative to the page's origin. */
-    fun rects(quads: Array<com.artifex.mupdf.fitz.Quad>, x0: Float, y0: Float): List<RectF> =
-        quads.map { q -> val r = q.toRect(); RectF(r.x0 - x0, r.y0 - y0, r.x1 - x0, r.y1 - y0) }
-
-    /** Snippets around each occurrence of [query] in [text], in order (best effort to match MuPDF's hits). */
-    fun contexts(text: String, query: String, matchCase: Boolean, count: Int): List<Triple<String, Int, Int>> {
-        val flat = text.replace('\n', ' ').replace(Regex("\\s+"), " ")
-        val q = query.trim().replace(Regex("\\s+"), " ")
-        val out = ArrayList<Triple<String, Int, Int>>()
+/** A page's text with a box per character (page points), for search. Built on the document thread. */
+internal class PageText(val text: String, private val boxes: Array<RectF?>, private val lines: IntArray) {
+    /** Start indices of [q] (already whitespace-collapsed) in [text]. */
+    fun find(q: String, matchCase: Boolean): List<Int> {
+        if (q.isEmpty()) return emptyList()
+        val out = ArrayList<Int>()
         var from = 0
-        while (out.size < count) {
-            val at = flat.indexOf(q, from, ignoreCase = !matchCase)
+        while (true) {
+            val at = text.indexOf(q, from, ignoreCase = !matchCase)
             if (at < 0) break
-            var s = max(0, at - 40)
-            var e = min(flat.length, at + q.length + 60)
-            if (s > 0) { val sp = flat.indexOf(' ', s); if (sp in s until at) s = sp + 1 }
-            if (e < flat.length) { val sp = flat.lastIndexOf(' ', e); if (sp > at + q.length) e = sp }
-            val pre = if (s > 0) "…" else ""
-            val post = if (e < flat.length) "…" else ""
-            val ctx = pre + flat.substring(s, e) + post
-            val ms = pre.length + (at - s)
-            out += Triple(ctx, ms, ms + q.length)
-            from = at + max(1, q.length)
+            out += at
+            from = at + q.length
         }
-        while (out.size < count) out += Triple(q, 0, q.length)
         return out
     }
 
+    /** One rectangle per line for characters [start, end). */
+    fun rects(start: Int, end: Int): List<RectF> {
+        val out = ArrayList<RectF>()
+        var line = -1
+        for (i in start until min(end, boxes.size)) {
+            val b = boxes[i] ?: continue
+            if (lines[i] != line || out.isEmpty()) { out += RectF(b); line = lines[i] } else out.last().union(b)
+        }
+        return out
+    }
+
+    /** Text around [start, end) for a result list, and where the match sits in it. */
+    fun context(start: Int, end: Int): Triple<String, Int, Int> {
+        var s = max(0, start - 40)
+        var e = min(text.length, end + 60)
+        if (s > 0) { val sp = text.indexOf(' ', s); if (sp in s until start) s = sp + 1 }
+        if (e < text.length) { val sp = text.lastIndexOf(' ', e); if (sp > end) e = sp }
+        val pre = if (s > 0) "…" else ""
+        val post = if (e < text.length) "…" else ""
+        val ms = pre.length + (start - s)
+        return Triple(pre + text.substring(s, e) + post, ms, ms + (end - start))
+    }
+
+    companion object {
+        /**
+         * Reads [st] into one string: lines joined by a space, runs of white space collapsed. (MuPDF 1.28's own
+         * StructuredText.search aborts in its JNI layer, so search is done here.)
+         */
+        fun of(st: StructuredText): PageText {
+            val sb = StringBuilder()
+            val boxes = ArrayList<RectF?>()
+            val lines = ArrayList<Int>()
+            var line = 0
+            for (b in st.blocks.orEmpty()) {
+                for (l in b.lines.orEmpty()) {
+                    for (c in l.chars.orEmpty()) {
+                        val ws = Character.isWhitespace(c.c) || Character.isSpaceChar(c.c)
+                        if (ws) {
+                            if (sb.isNotEmpty() && sb.last() != ' ') { sb.append(' '); boxes += null; lines += line }
+                            continue
+                        }
+                        val r = c.quad.toRect()
+                        val box = RectF(r.x0, r.y0, r.x1, r.y1)
+                        for (ch in Character.toChars(c.c)) { sb.append(ch); boxes += box; lines += line }
+                    }
+                    if (sb.isNotEmpty() && sb.last() != ' ') { sb.append(' '); boxes += null; lines += line }
+                    line++
+                }
+            }
+            return PageText(sb.toString(), boxes.toTypedArray(), lines.toIntArray())
+        }
+
+        fun normalize(q: String) = q.trim().replace(Regex("\\s+"), " ")
+    }
+}
+
+internal object TextOps {
     fun point(x: Float, y: Float) = Point(x, y)
 }
