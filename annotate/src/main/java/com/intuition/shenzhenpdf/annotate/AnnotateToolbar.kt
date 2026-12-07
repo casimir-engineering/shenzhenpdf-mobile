@@ -31,7 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Circle
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
@@ -144,7 +144,7 @@ private val shapeTools = listOf(
     Triple(Tool.LINE, Icons.Rounded.HorizontalRule, "Line"),
     Triple(Tool.ARROW, Icons.AutoMirrored.Rounded.ArrowRightAlt, "Arrow"),
     Triple(Tool.RECT, Icons.Rounded.CropSquare, "Rectangle"),
-    Triple(Tool.ELLIPSE, Icons.Rounded.Circle, "Ellipse"),
+    Triple(Tool.ELLIPSE, Icons.Outlined.Circle, "Ellipse"),
 )
 
 private enum class Slot(val label: String) { PEN("Pen"), HIGHLIGHTER("Highlighter"), ERASER("Eraser"), SHAPES("Shapes"), TEXT("Text") }
@@ -438,17 +438,18 @@ private fun Widths(st: DocAnnotations, slot: Slot, pen: Int, hl: Int, penW: Floa
     val widths = if (highlighter) HighlightWidths else PenWidths
     val sel = if (highlighter) hlW else penW
     widths.forEachIndexed { i, w ->
-        WidthDot(w, if (highlighter) Color(hl).copy(alpha = HIGHLIGHT_ALPHA) else Color(pen), w == sel, WidthNames[i]) {
+        WidthDot(w, highlighter, if (highlighter) Color(hl).copy(alpha = HIGHLIGHT_ALPHA) else Color(pen), w == sel, WidthNames[i]) {
             if (highlighter) st.setHighlightWidth(w) else st.setPenWidth(w)
         }
     }
 }
 
-/** A dot as wide as the stroke at 100 % zoom (1 pt = 4/3 dp), in a 48 target; the chosen one on a pill. */
+/** A dot for a width in a 48 target, the chosen one on a pill. Highlighters show their width at 100 % zoom
+ *  (1 pt = 4/3 dp); pen widths that thin could not be told apart, so they grow from a 2 dp base. */
 @Composable
-private fun WidthDot(widthPt: Float, color: Color, selected: Boolean, name: String, onClick: () -> Unit) {
+private fun WidthDot(widthPt: Float, highlighter: Boolean, color: Color, selected: Boolean, name: String, onClick: () -> Unit) {
     val eink = LocalEink.current
-    val d: Dp = (widthPt * 4f / 3f).coerceIn(2.5f, 26f).dp
+    val d: Dp = (if (highlighter) widthPt * 4f / 3f else 2f + widthPt * 2.2f).dp
     Box(
         Modifier
             .size(48.dp)
@@ -487,7 +488,8 @@ private fun ClearPageButton(onClick: () -> Unit) {
 private fun ClearPageDialog(page: Int, onClear: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Clear all drawings on page ${page + 1}?") },
+        title = { Text("Clear all drawings on page ${page + 1}?", style = MaterialTheme.typography.titleLarge) },
+        containerColor = LocalSzPdf.current.dialog,
         confirmButton = {
             Button(
                 onClick = onClear,
@@ -518,6 +520,7 @@ internal fun TextBoxDialog(initial: String = "", onDone: (String) -> Unit, onCan
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onCancel,
+        containerColor = LocalSzPdf.current.dialog,
         confirmButton = { TextButton(onClick = { onDone(text) }, enabled = text.isNotBlank()) { Text("Add") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
         text = {

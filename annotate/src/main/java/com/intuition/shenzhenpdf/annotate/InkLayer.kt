@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -45,7 +46,8 @@ internal fun PageOverlayScope.InkLayer() {
     val hlColor by st.highlightColor.collectAsState()
     val penWidth by st.penWidth.collectAsState()
     val hlWidth by st.highlightWidth.collectAsState()
-    val withFinger by FingerMode.draws.collectAsState(false)
+    // Read inside the gesture loop, not a key of it: the first stylus touch flips it, mid-stroke.
+    val withFinger by rememberUpdatedState(FingerMode.draws.collectAsState(false).value)
     val slop = LocalViewConfiguration.current.touchSlop
     val page = pageIndex
 
@@ -64,7 +66,7 @@ internal fun PageOverlayScope.InkLayer() {
                 val o = c.positionInRoot()
                 st.setPageBox(page, PageBox(o.x, o.y, c.size.width.toFloat(), c.size.height.toFloat(), scale))
             }
-            .pointerInput(tool, withFinger, scale, page) {
+            .pointerInput(tool, scale, page) {
                 awaitPointerEventScope {
                     while (true) {
                         val ev = awaitPointerEvent()
