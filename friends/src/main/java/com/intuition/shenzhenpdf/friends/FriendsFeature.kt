@@ -74,7 +74,7 @@ object FriendsFeature : Feature {
 
     override fun settingsPages() = listOf(
         SettingsPage("friends", "Friends", order = Order.LATE, icon = Icons.Rounded.People,
-            summary = "Your name, Friends ID, notifications, received files") { FriendsPageView(PanelPage.SETTINGS) },
+            summary = "Your name and ID, notifications, received files") { FriendsPageView(PanelPage.SETTINGS) },
     )
 
     override fun docActions(): List<DocAction> = listOf(

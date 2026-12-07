@@ -9,6 +9,8 @@ import android.os.Looper
 import android.util.Log
 import androidx.activity.ComponentActivity
 import app.shenzhen.friends.embed.SZFriends
+import app.shenzhen.friends.notify.Notifications
+import app.tauri.plugin.Channel
 import com.intuition.shenzhenpdf.core.AppGraph
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,6 +91,7 @@ object FriendsHost : SZFriends.Listener {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (activity !is ComponentActivity || !isLauncher(activity)) return
+                holdReachableService(activity)
                 runCatching { SZFriends.attach(activity) }.onFailure { Log.e(TAG, "attach", it) }
                 attached = true
                 takeIntent(activity.intent)
@@ -101,6 +104,19 @@ object FriendsHost : SZFriends.Listener {
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
             override fun onActivityDestroyed(activity: Activity) {}
         })
+    }
+
+    /**
+     * With "Stay reachable in the background" on, the Kotlin half starts its foreground service when the activity
+     * resumes, but the service stops at once without going to the foreground while the core has not started yet
+     * (it takes that for a restart without the app), and Android then ends the app. Until the core's own channel
+     * arrives (notifySetup), a stand-in that refuses every event lets the service start; refused events stay where
+     * they are (a notification tap's key is reported again when the core is set up).
+     */
+    private fun holdReachableService(activity: Activity) {
+        if (Notifications.responses != null) return
+        if (!Notifications.preferences(activity).getBoolean(Notifications.BACKGROUND_ON, false)) return
+        Notifications.responses = Channel(-1) { throw IllegalStateException("Friends is starting") }
     }
 
     private fun isLauncher(activity: Activity): Boolean {
