@@ -19,5 +19,12 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 dependencies {
     implementation(project(":core"))
+    // Shenzhen Friends' Android half and core (vendored, friends-core/VENDORED.md).
+    implementation(project(":friends-core"))
+    // Libraries only this module uses: full coordinates here, not in the shared catalog.
+    implementation("androidx.activity:activity-compose:1.11.0")
+    // Friends' animal avatars are SVGs.
+    implementation("io.coil-kt.coil3:coil-compose:3.3.0")
+    implementation("io.coil-kt.coil3:coil-svg:3.3.0")
 
 }

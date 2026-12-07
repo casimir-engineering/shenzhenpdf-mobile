@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "shenzhenpdf-mobile"
 
-include(":core", ":app", ":pdf", ":markdown", ":annotate", ":review", ":friends", ":agents", ":updates")
+include(":core", ":app", ":pdf", ":markdown", ":annotate", ":review", ":friends", ":friends-core", ":agents", ":updates")
