@@ -149,7 +149,7 @@ private val shapeTools = listOf(
     Triple(Tool.ELLIPSE, Icons.Outlined.Circle, "Ellipse"),
 )
 
-private enum class Slot(val label: String) { PEN("Pen"), HIGHLIGHTER("Highlighter"), ERASER("Eraser"), SHAPES("Shapes"), TEXT("Text") }
+private enum class Slot(val label: String) { PEN("Pen"), HIGHLIGHTER("Highlighter"), ERASER("Eraser"), SHAPES("Shapes"), TEXT("Text box") }
 
 private fun slotOf(t: Tool) = when {
     t == Tool.PEN -> Slot.PEN
@@ -226,7 +226,7 @@ private fun PhoneBar(st: DocAnnotations, askClear: () -> Unit) {
             Slot.PEN, Slot.SHAPES -> PenWidths.indexOf(penW)
             else -> -1
         }
-        CurrentSwatch(color, widthIndex, dimmed = current == Slot.ERASER, onClick = ::toggleTray)
+        CurrentSwatch(color, widthIndex, current, onClick = ::toggleTray)
     }
 
     if (tray) {
@@ -374,7 +374,8 @@ private fun ToolSlot(icon: ImageVector, label: String, selected: Boolean, tint: 
 
 /** The phone bar's last slot: the current tool's colour, 28 dp, in a ring as thick as its width. */
 @Composable
-private fun CurrentSwatch(color: Int, widthIndex: Int, dimmed: Boolean, onClick: () -> Unit) {
+private fun CurrentSwatch(color: Int, widthIndex: Int, slot: Slot, onClick: () -> Unit) {
+    val dimmed = slot == Slot.ERASER
     val ring = MaterialTheme.colorScheme.onSurfaceVariant
     val eink = LocalEink.current
     Box(
@@ -385,7 +386,13 @@ private fun CurrentSwatch(color: Int, widthIndex: Int, dimmed: Boolean, onClick:
                 interactionSource = remember { MutableInteractionSource() },
                 indication = if (eink) null else androidx.compose.material3.ripple(bounded = false, radius = 24.dp),
             )
-            .semantics { contentDescription = if (dimmed) "Clear page" else "Colour and width" },
+            .semantics {
+                contentDescription = when (slot) {
+                    Slot.ERASER -> "Clear page"
+                    Slot.TEXT -> "Colour"
+                    else -> "Colour and width"
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(28.dp)) {
