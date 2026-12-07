@@ -111,11 +111,12 @@ class PdfSession internal constructor(val doc: OpenDoc) {
     suspend fun save() {
         usePdf { pdf ->
             val path = doc.file.absolutePath
-            if (pdf.canBeSavedIncrementally()) pdf.save(path, "incremental")
+            // compress: new streams (stamp images, ink appearances) are written deflated, not raw.
+            if (pdf.canBeSavedIncrementally()) pdf.save(path, "incremental,compress")
             else {
                 // Never rewrite the file MuPDF is reading from: write beside it, then replace it.
                 val tmp = java.io.File("$path.saving")
-                pdf.save(tmp.absolutePath, "garbage=compact")
+                pdf.save(tmp.absolutePath, "garbage=compact,compress")
                 if (!tmp.renameTo(doc.file)) { tmp.copyTo(doc.file, overwrite = true); tmp.delete() }
             }
         }
