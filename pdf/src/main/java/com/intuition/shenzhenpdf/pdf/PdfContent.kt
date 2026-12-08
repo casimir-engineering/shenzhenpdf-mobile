@@ -429,6 +429,8 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
         zoomedAt = SystemClock.uptimeMillis()
     }
 
+    fun pinchSettled() { vp.settledZoom = vp.zoom }
+
     fun pinchEnd(startPage: Int) {
         vp.settledZoom = vp.zoom
         if (vp.layout?.paged == true) settlePaged(Velocity.Zero, startPage)
@@ -776,6 +778,8 @@ private suspend fun PointerInputScope.gestures(ctl: Controller) {
             }
             val p = active[0]
             if (mode == 2) {
+                // One finger lifted before the other: the zoom is done, draw the pages sharp at it.
+                ctl.pinchSettled()
                 mode = 1
                 lastPos = p.position
                 vt.resetTracking()

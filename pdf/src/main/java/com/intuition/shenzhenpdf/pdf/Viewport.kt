@@ -94,10 +94,19 @@ internal class Viewport {
     val viewW get() = layout?.viewW ?: 0f
     val viewH get() = layout?.viewH ?: 0f
 
+    /**
+     * Height of the content on screen at [z]. Scrolling, the room kept above the first page and below the last (for
+     * the reading bars) stays the same at every zoom; only the pages scale.
+     */
+    private fun heightAt(l: PageLayout, z: Float) =
+        if (l.paged) l.contentH * z else (l.contentH - l.padTop - l.padBottom) * z + l.padTop + l.padBottom
+
     fun offX(z: Float = zoom) = layout?.let { max(0f, (it.viewW - it.contentW * z) / 2) } ?: 0f
-    fun offY(z: Float = zoom) = layout?.let { max(0f, (it.viewH - it.contentH * z) / 2) } ?: 0f
+    fun offY(z: Float = zoom) = layout?.let {
+        (if (it.paged) 0f else it.padTop * (1 - z)) + max(0f, (it.viewH - heightAt(it, z)) / 2)
+    } ?: 0f
     fun maxX() = layout?.let { max(0f, it.contentW * zoom - it.viewW) } ?: 0f
-    fun maxY() = layout?.let { max(0f, it.contentH * zoom - it.viewH) } ?: 0f
+    fun maxY() = layout?.let { max(0f, heightAt(it, zoom) - it.viewH) } ?: 0f
 
     fun clamp() {
         scrollX = scrollX.coerceIn(0f, maxX())
