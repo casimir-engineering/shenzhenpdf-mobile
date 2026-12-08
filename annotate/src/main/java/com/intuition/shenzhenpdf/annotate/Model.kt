@@ -12,7 +12,7 @@ import com.intuition.shenzhenpdf.core.ui.InkColors
 object AnnotateSettings {
     val penColor = Setting.int("annotate.pen.color", PenColors[1])
     val penWidth = Setting.int("annotate.pen.width", 150)
-    val highlightColor = Setting.int("annotate.highlighter.color", HighlightColors[0])
+    val highlightColor = com.intuition.shenzhenpdf.core.settings.CoreSettings.highlightColor
     val highlightWidth = Setting.int("annotate.highlighter.width", 1200)
     /** The last shape drawn with the Shapes tool (a [Tool] name). */
     val shape = Setting.string("annotate.shape", "RECT")

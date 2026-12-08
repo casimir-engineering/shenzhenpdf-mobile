@@ -39,6 +39,7 @@ internal object PdfWriter {
                 is Mark.Ink -> writeInk(page, mark)
                 is Mark.Highlight -> page.createAnnotation(PDFAnnotation.TYPE_HIGHLIGHT).apply {
                     setColor(rgb(mark.color))
+                    setOpacity(HIGHLIGHT_ALPHA)
                     setQuadPoints(mark.rects.map { r -> Quad(Rect(r[0], r[1], r[2], r[3])) }.toTypedArray())
                 }
                 is Mark.Shape -> writeShape(page, mark)

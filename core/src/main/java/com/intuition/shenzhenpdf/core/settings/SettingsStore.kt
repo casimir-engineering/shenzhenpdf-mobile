@@ -71,4 +71,6 @@ object CoreSettings {
     val einkMode = Setting.bool("einkMode", false)
     /** Whether a finger draws in Annotate (otherwise only a stylus draws and a finger scrolls). */
     val drawWithFinger = Setting.bool("drawWithFinger", false)
+    /** The last highlighter colour (ARGB), shared by Annotate's highlighter and the selection menu's Highlight. */
+    val highlightColor = Setting.int("annotate.highlighter.color", 0xFFFFD43B.toInt())
 }
