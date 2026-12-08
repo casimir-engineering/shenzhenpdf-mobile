@@ -255,20 +255,45 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
         }
     }
 
-    /** Pictures of [page] to draw, back to front. */
-    fun tilesOf(page: Int): List<Tile> = byPage[page].orEmpty()
+    /**
+     * Pictures of [page] to draw, back to front: the quick preview, then pictures at other zooms (sharpest last), then
+     * the ones at the zoom the view asks for now, so a leftover picture at a lower zoom never covers a sharp one.
+     */
+    fun tilesOf(page: Int): List<Tile> {
+        val list = byPage[page] ?: return emptyList()
+        val bits = wantedScale[page] ?: return list
+        if (list.none { it.key.scaleBits == bits }) return list
+        return list.filter { it.key.scaleBits != bits } + list.filter { it.key.scaleBits == bits }
+    }
+
+    /** The scale (raw bits) of the sharp pictures each page wants now. */
+    private val wantedScale = HashMap<Int, Int>()
+    private var wanted: Set<TileKey> = emptySet()
 
     /** Starts what [needs] lists (in that order) and stops work nobody needs any more. Main thread. */
     fun schedule(needs: List<Need>) {
         if (closed) return
-        val wanted = HashSet<TileKey>(needs.size * 2)
-        needs.forEach { wanted += it.key }
+        // Keep what is asked for within the memory budget (needs come most urgent first): beyond it, pictures
+        // would push each other out and be drawn again forever.
+        val take = ArrayList<Need>(needs.size)
+        var sum = 0L
+        for (n in needs) {
+            val b = n.px.width().toLong() * n.px.height() * 4
+            if (!n.key.isPreview && sum + b > budget * 3 / 4) continue
+            sum += b
+            take += n
+        }
+        val wanted = HashSet<TileKey>(take.size * 2)
+        take.forEach { wanted += it.key }
+        this.wanted = wanted
+        wantedScale.clear()
+        take.forEach { if (!it.key.isPreview) wantedScale[it.key.page] = it.key.scaleBits }
         val it = jobs.entries.iterator()
         while (it.hasNext()) {
             val e = it.next()
             if (e.key !in wanted) { e.value.cancel(); it.remove() }
         }
-        for (n in needs) {
+        for (n in take) {
             if (tiles[n.key] != null || jobs.containsKey(n.key)) continue
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
@@ -300,7 +325,7 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
         tiles.put(t.key, t)?.let { drop(it) }
         val list = byPage.getOrPut(t.key.page) { ArrayList() }
         list += t
-        list.sortWith(compareBy({ !it.key.isPreview }, { it.key.gen }, { it.bitmap.width.toLong() * it.bitmap.height }))
+        list.sortWith(compareBy({ !it.key.isPreview }, { it.key.gen }, { Float.fromBits(it.key.scaleBits) }))
         bytes += t.bytes
         while (bytes > budget && tiles.size > 1) {
             val e = tiles.entries.iterator().next()
@@ -318,12 +343,18 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
         main.postDelayed({ t.bitmap.recycle() }, 1500)
     }
 
-    /** Drops pictures not drawn at the current generation, once replacements exist (keeps memory for new ones). */
+    /**
+     * Once the page's wanted pictures are all drawn: drops pictures of an earlier generation, and sharp pictures at
+     * another zoom (the quick preview stays), which keeps memory for the ones in view.
+     */
     fun trimStale(page: Int) {
         val g = gen(page)
         val list = byPage[page] ?: return
         if (list.none { it.key.gen == g }) return
-        list.filter { it.key.gen != g }.forEach { tiles.remove(it.key); drop(it) }
+        val bits = wantedScale[page]
+        val done = bits != null && wanted.none { it.page == page && !tiles.containsKey(it) }
+        list.filter { it.key.gen != g || (done && !it.key.isPreview && it.key.scaleBits != bits && it.key !in wanted) }
+            .forEach { tiles.remove(it.key); drop(it) }
     }
 
     fun close() {
@@ -365,6 +396,7 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
             }
             for (i in vis) preview(i)
             val r = RectF()
+            val centerX = l.viewW / 2
             val centerY = l.viewH / 2
             val tileNeeds = ArrayList<Pair<Float, Need>>()
             for (i in vis) {
@@ -397,9 +429,10 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
                 for (ty in ty0..ty1) for (tx in tx0..tx1) {
                     val px = Rect(tx * TILE, ty * TILE, min(maxW, (tx + 1) * TILE), min(maxH, (ty + 1) * TILE))
                     if (px.width() <= 0 || px.height() <= 0) continue
+                    val cx = r.left + (px.exactCenterX() / s) * ss
                     val cy = r.top + (px.exactCenterY() / s) * ss
-                    val onScreen = cy > -TILE && cy < l.viewH + TILE
-                    tileNeeds += (if (onScreen) 0f else 1e6f) + kotlin.math.abs(cy - centerY) to
+                    val onScreen = cx > -TILE / 2 && cx < l.viewW + TILE / 2 && cy > -TILE / 2 && cy < l.viewH + TILE / 2
+                    tileNeeds += (if (onScreen) 0f else 1e6f) + kotlin.math.hypot(cx - centerX, cy - centerY) to
                         Need(TileKey(i, gen, bits, tx, ty), s, px)
                 }
             }
