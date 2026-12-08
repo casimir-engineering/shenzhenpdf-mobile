@@ -242,6 +242,7 @@ object Review : ReviewService {
         s.all = items.filter { it.inReplyTo < 0 }
             .filterNot { top -> top.type in DRAWINGS && top.text.isBlank() && items.none { it.inReplyTo == top.index } }
             .map { top -> toComment(top, items) }
+        s.contexts = items.filter { it.inReplyTo < 0 }.associate { it.id to (it.contextBefore to it.contextAfter) }
         if (AppGraph.isDebugBuild) Log.d(TAG, "comments ${s.key}: " + items.joinToString { "${it.id}/${it.objNum}/irt${it.inReplyTo}" })
         s.publish()
     }

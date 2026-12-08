@@ -36,6 +36,9 @@ class PdfItem(
     val inReplyTo: Int,
     val quote: String,
     val headingPath: List<String>,
+    /** The words of the paragraph before and after [quote], as the desktop's comments file quotes them. */
+    val contextBefore: String = "",
+    val contextAfter: String = "",
 )
 
 object PdfComments {
@@ -46,6 +49,7 @@ object PdfComments {
     private class Raw(
         val page: Int, val annot: PDFAnnotation, val obj: PDFObject, val type: String, val author: String,
         val text: String, val bounds: Rect, val modified: Long, val resolved: Boolean, val objNum: Int, val irtNum: Int,
+        val quads: List<Rect> = emptyList(),
     )
 
     private fun str(o: PDFObject?): String = if (o == null || o.isNull || !o.isString) "" else (o.asString() ?: "")
@@ -107,6 +111,10 @@ object PdfComments {
 
     private fun expand(r: Rect, d: Float) = Rect(r.x0 - d, r.y0 - d, r.x1 + d, r.y1 + d)
 
+    private fun quadsOf(a: PDFAnnotation): List<Rect> = runCatching {
+        if (a.hasQuadPoints()) (0 until a.quadPointCount).map { a.getQuadPoint(it).toRect() } else emptyList()
+    }.getOrDefault(emptyList())
+
     private fun bounds(a: PDFAnnotation): Rect {
         runCatching {
             if (a.hasQuadPoints() && a.quadPointCount > 0) {
@@ -161,7 +169,7 @@ object PdfComments {
                     if (when_ <= 0) when_ = runCatching { a.creationDate?.time ?: 0L }.getOrDefault(0L)
                     val objNum = num(obj)
                     out.add(Raw(i, a, obj, typeName(t), author, contents, bounds(a), if (when_ > 0) when_ / 1000 else 0,
-                        isResolved(annots, objNum), objNum, num(obj.get("IRT"))))
+                        isResolved(annots, objNum), objNum, num(obj.get("IRT")), quadsOf(a)))
                 }
             } finally {
                 page.destroy()
@@ -198,24 +206,55 @@ object PdfComments {
         }
     }
 
-    private fun quoteOf(doc: Document, page: Int, type: String, bounds: Rect, cache: MutableMap<Int, com.artifex.mupdf.fitz.StructuredText>): String {
-        if (type !in setOf("Highlight", "Underline", "StrikeOut", "Squiggly")) return ""
-        val st = cache.getOrPut(page) { val p = doc.loadPage(page); try { p.toStructuredText() } finally { p.destroy() } }
-        val sb = StringBuilder()
+    private val QUOTED = setOf("Highlight", "Underline", "StrikeOut", "Squiggly")
+
+    /**
+     * The words under [areas], with the rest of their paragraph before and after them (cut as the desktop cuts the
+     * context of a quote).
+     */
+    fun quoteWithContext(st: com.artifex.mupdf.fitz.StructuredText, areas: List<Rect>): Triple<String, String, String> {
+        val quote = StringBuilder()
+        var before: String? = null
+        var after = ""
         for (b in st.blocks ?: emptyArray()) {
+            val text = StringBuilder()   // the block's words, lines joined by a space
+            var first = -1; var last = -1
             for (l in b.lines ?: emptyArray()) {
+                if (text.isNotEmpty() && !text.last().isWhitespace()) text.append(' ')
                 var any = false
                 for (ch in l.chars ?: emptyArray()) {
                     val r = ch.quad.toRect()
                     val cx = (r.x0 + r.x1) / 2; val cy = (r.y0 + r.y1) / 2
-                    if (cx >= bounds.x0 && cx <= bounds.x1 && cy >= bounds.y0 && cy <= bounds.y1) {
-                        sb.appendCodePoint(ch.c); any = true
-                    }
+                    if (areas.any { cx >= it.x0 && cx <= it.x1 && cy >= it.y0 && cy <= it.y1 }) {
+                        if (first < 0) first = text.length
+                        quote.appendCodePoint(ch.c); any = true
+                        text.appendCodePoint(ch.c)
+                        last = text.length
+                    } else text.appendCodePoint(ch.c)
                 }
-                if (any) sb.append('\n')
+                if (any) quote.append('\n')
             }
+            if (first < 0) continue
+            if (before == null) before = text.substring(0, first)
+            after = text.substring(last)
         }
-        return sb.toString().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+        if (before == null) return Triple("", "", "")
+        val q = quote.toString().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+        val (cb, ca) = MarkdownAnchors.context(before, after)
+        return Triple(q, cb, ca)
+    }
+
+    private fun quoteOf(doc: Document, r: Raw, cache: MutableMap<Int, com.artifex.mupdf.fitz.StructuredText>): Triple<String, String, String> {
+        if (r.type !in QUOTED) return Triple("", "", "")
+        val st = cache.getOrPut(r.page) { val p = doc.loadPage(r.page); try { p.toStructuredText() } finally { p.destroy() } }
+        return quoteWithContext(st, r.quads.ifEmpty { listOf(r.bounds) })
+    }
+
+    /** The words under [quads] (page points) on [page] with the passage around them, for the compose sheet. */
+    fun quoteAt(doc: Document, page: Int, quads: List<RectF>): Triple<String, String, String> {
+        val p = doc.loadPage(page)
+        val st = try { p.toStructuredText() } finally { p.destroy() }
+        return try { quoteWithContext(st, quads.map { Rect(it.left, it.top, it.right, it.bottom) }) } finally { st.destroy() }
     }
 
     /** Every listed item (comments and their replies), with desktop ids. */
@@ -230,11 +269,12 @@ object PdfComments {
             val key = "${r.page}\u001f${f0(r.bounds.x0)},${f0(r.bounds.y0)},${f0(r.bounds.x1)},${f0(r.bounds.y1)}" +
                 "\u001f${r.author}\u001f${r.text}"
             val parent = if (r.irtNum != 0) byNum[r.irtNum]?.takeIf { it != i } ?: -1 else -1
+            val q = if (parent < 0) quoteOf(pdf, r, stCache) else Triple("", "", "")
             PdfItem(
                 id = unique(shortHash("p", key), seen), index = i, page = r.page, type = r.type, author = r.author,
                 text = r.text, bounds = RectF(r.bounds.x0, r.bounds.y0, r.bounds.x1, r.bounds.y1),
                 modified = r.modified, resolved = r.resolved, objNum = r.objNum, inReplyTo = parent,
-                quote = if (parent < 0) quoteOf(pdf, r.page, r.type, r.bounds, stCache) else "",
+                quote = q.first, contextBefore = q.second, contextAfter = q.third,
                 headingPath = if (parent < 0) heading(r.page) else emptyList(),
             )
         }

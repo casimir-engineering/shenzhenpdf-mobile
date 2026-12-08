@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -175,8 +176,16 @@ private fun CommentSheetHost() {
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().imePadding()) {
             if (r.anchor.text.isNotBlank()) {
+                // A PDF selection comes without the passage around it: read it from the page.
+                val around by produceState(r.anchor.contextBefore to r.anchor.contextAfter, r) {
+                    val page = r.anchor.page
+                    if (page != null && r.anchor.quads.isNotEmpty() && value.first.isEmpty() && value.second.isEmpty()) {
+                        runCatching { Review.session(r.doc).usePdf { PdfComments.quoteAt(it, page, r.anchor.quads) } }
+                            .getOrNull()?.takeIf { it.first.isNotEmpty() }?.let { value = it.second to it.third }
+                    }
+                }
                 QuoteBlock(
-                    quoteText(MarkdownAnchors.collapsed(r.anchor.text), r.anchor.contextBefore, r.anchor.contextAfter),
+                    quoteText(MarkdownAnchors.collapsed(r.anchor.text), around.first, around.second),
                     maxLines = 3,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
