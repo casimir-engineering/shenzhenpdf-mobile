@@ -85,6 +85,9 @@ fun SettingsList(state: ShellState) {
     val keepOn = setting(AppSettings.keepScreenOn)
     var editName by remember { mutableStateOf(false) }
     var pickTheme by remember { mutableStateOf(false) }
+    val szFiles = remember { com.intuition.shenzhenpdf.SzFilesPicker.installed(context) }
+    val withSzFiles = setting(AppSettings.pickWithSzFiles)
+    var pickPicker by remember { mutableStateOf(false) }
     fun <T> set(s: Setting<T>, v: T) { scope.launch { AppGraph.settings.set(s, v) } }
 
     val colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
@@ -113,6 +116,11 @@ fun SettingsList(state: ShellState) {
         items(pages.filter { it.order < Order.LATE }, key = { it.id }) { p -> FeaturePageRow(state, p) }
         item {
             Header("Documents")
+            if (szFiles) ListItem(
+                colors = colors, modifier = Modifier.clickable { pickPicker = true },
+                headlineContent = { Text("Choose documents with") },
+                supportingContent = { Text(if (withSzFiles) "SZ Files" else "Android's file picker") },
+            )
             ListItem(
                 colors = colors, modifier = Modifier.clickable { requestAllFilesAccess(state.activity) },
                 headlineContent = { Text("All files access") },
@@ -156,6 +164,27 @@ fun SettingsList(state: ShellState) {
             },
             confirmButton = { TextButton(onClick = { set(CoreSettings.authorName, text.trim()); editName = false }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editName = false }) { Text("Cancel") } },
+        )
+    }
+    if (pickPicker) {
+        AlertDialog(
+            onDismissRequest = { pickPicker = false },
+            title = { Text("Choose documents with") },
+            text = {
+                Column {
+                    listOf(true to "SZ Files", false to "Android's file picker").forEach { (v, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().selectable(withSzFiles == v) { set(AppSettings.pickWithSzFiles, v); pickPicker = false }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(withSzFiles == v, null)
+                            Text(label, Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
         )
     }
     if (pickTheme) {

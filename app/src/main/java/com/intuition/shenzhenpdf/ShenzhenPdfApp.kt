@@ -16,6 +16,8 @@ object AppSettings {
     val firstRunDone = Setting.bool("firstRunDone", false)
     /** E-ink detection ran once (later the person decides in Settings). */
     val einkChecked = Setting.bool("einkChecked", false)
+    /** Open a document picks with SZ Files when it is installed (false: Android's file picker). */
+    val pickWithSzFiles = Setting.bool("pickWithSzFiles", true)
 }
 
 class ShenzhenPdfApp : Application() {

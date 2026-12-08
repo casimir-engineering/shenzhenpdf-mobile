@@ -117,6 +117,25 @@ class ShellState(
         open(uri, r.resume?.let { DocTarget.Resume(it) }, inOtherPane)
     }
 
+    /** The action that sends a document to a person (Send to a friend), when a feature offers one. */
+    val sendAction: com.intuition.shenzhenpdf.core.feature.DocAction?
+        get() = AppGraph.features.docActions().firstOrNull { it.accent }
+
+    /** Send to a friend for a recent document that isn't open: it goes as it is on disk, without opening a tab. */
+    fun sendRecent(r: com.intuition.shenzhenpdf.core.doc.RecentDoc) {
+        val action = sendAction ?: return
+        scope.launch {
+            val file = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppGraph.docFiles.localFile(r.ref) }
+            }.getOrNull()
+            if (file == null || !file.isFile) {
+                showMessage("${r.ref.name} isn't there anymore.")
+                return@launch
+            }
+            action.run(actionContext(), OpenDoc("send-" + r.ref.key.hashCode(), r.ref, file))
+        }
+    }
+
     fun closeTab(doc: OpenDoc) {
         if (ws.active.value?.id == doc.id) closeSearch()
         ws.close(doc)

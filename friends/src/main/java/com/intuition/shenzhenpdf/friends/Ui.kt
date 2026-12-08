@@ -133,27 +133,7 @@ internal fun SendSheet(doc: OpenDoc, nav: Navigator, otherApps: () -> Unit, onDo
                     Column(
                         Modifier.width(80.dp).clip(MaterialTheme.shapes.medium).clickable {
                             onDone()
-                            // Not the sheet's scope: closing the sheet would cancel the send.
-                            AppGraph.scope.launch {
-                                try {
-                                    val file = Friends.stage(doc)
-                                    Friends.send(p.id, listOf(file))
-                                    withContext(Dispatchers.Main) {
-                                        nav.showMessage(
-                                            (if (p.you) "Sending to your devices" else "Sending to ${p.name}") +
-                                                if (p.reachable) "" else " when they're back online",
-                                            "Show",
-                                        ) { nav.openScreen("friends/panel", "open:${p.id}") }
-                                    }
-                                } catch (e: Exception) {
-                                    withContext(Dispatchers.Main) {
-                                        nav.showMessage(
-                                            if ((e as? FriendsException)?.code == "not_ready") "Friends is still starting. Try again in a moment."
-                                            else e.message ?: "Couldn't send ${doc.ref.name}",
-                                        )
-                                    }
-                                }
-                            }
+                            Sending.send(doc, p, nav)
                         }.padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {

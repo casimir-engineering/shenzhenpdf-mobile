@@ -59,6 +59,8 @@ object FriendsHost : SZFriends.Listener {
     private val owners = HashMap<String, String>()
     private val held = ArrayDeque<Pair<String, JSONObject>>()
     private val windows = HashMap<String, (JSONObject) -> Unit>()
+    /** The app's own subscriptions besides the badge and the list (Send to a friend's progress): their snapshots. */
+    private val watchers = HashMap<String, (JSONObject) -> Unit>()
     private var welcome: JSONObject? = null
     private var badgeData: JSONObject? = null
     private var listSubscription: String? = null
@@ -310,6 +312,7 @@ object FriendsHost : SZFriends.Listener {
         when {
             owner == HOST && frame.optString("view") == "badge" -> badgeSnapshot(frame)
             owner == HOST -> if (subscription == listSubscription) _list.value = frame.optJSONObject("data")
+                else synchronized(lock) { watchers[subscription] }?.invoke(frame)
             else -> deliverTo(owner!!, JSONObject().put("kind", "snapshot").put("frame", frame))
         }
     }
@@ -348,6 +351,9 @@ object FriendsHost : SZFriends.Listener {
         }
         walk(frame.opt("data"), 0)
     }
+
+    fun watch(subscription: String, onSnapshot: (JSONObject) -> Unit) = synchronized(lock) { watchers[subscription] = onSnapshot }
+    fun unwatch(subscription: String) = synchronized(lock) { watchers.remove(subscription) }
 
     fun wasOffered(path: String) = synchronized(lock) { path in offered }
 
