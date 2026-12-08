@@ -64,6 +64,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -111,6 +114,7 @@ fun Shell(state: ShellState) {
                 active?.let { d -> UnsavedWatcher(state, d) }
                 if (!wide) PanelSheet(state, active)
                 remember { AppGraph.features.overlays() }.forEach { o -> key(o.id) { o.content() } }
+                ProgressCapsuleHost(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing))
                 val bottomBarRoom = if (!wide && active != null && state.chrome.shown && state.pages.isEmpty()) 64.dp else 0.dp
                 ShellSnackbarHost(
                     state,
@@ -428,5 +432,48 @@ fun ShellSnackbarHost(state: ShellState, modifier: Modifier) {
             contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             actionColor = MaterialTheme.colorScheme.inversePrimary,
         )
+    }
+}
+
+/**
+ * What a feature has on its way (Send to a friend: "Sending to Mei · 42 %"), as a capsule above the phone's bottom
+ * bar and the home's search band (DESIGN.md § 19).
+ */
+@Composable
+private fun ProgressCapsuleHost(modifier: Modifier) {
+    val current by com.intuition.shenzhenpdf.core.feature.ProgressCapsules.current.collectAsState()
+    var last by remember { mutableStateOf(current) }
+    if (current != null) last = current
+    androidx.compose.animation.AnimatedVisibility(
+        current != null, modifier.padding(bottom = 88.dp),
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
+    ) {
+        val c = last ?: return@AnimatedVisibility
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+        Surface(
+            shape = shape, color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface, shadowElevation = 6.dp,
+            modifier = Modifier.widthIn(min = 220.dp, max = 360.dp).clip(shape)
+                .then(if (c.onClick != null) Modifier.clickable { c.onClick?.invoke() } else Modifier),
+        ) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                Text(c.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(6.dp))
+                val bar = androidx.compose.foundation.shape.RoundedCornerShape(2.dp)
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(bar).background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.2f))) {
+                    val f = c.fraction
+                    if (f != null) {
+                        if (c.segments.isEmpty()) {
+                            Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).fillMaxHeight().background(MaterialTheme.colorScheme.inversePrimary))
+                        } else Row(Modifier.fillMaxSize()) {
+                            for ((color, part) in c.segments) if (part > 0f) Box(Modifier.weight(part).fillMaxHeight().background(color))
+                            val rest = 1f - c.segments.sumOf { it.second.toDouble() }.toFloat()
+                            if (rest > 0.001f) Spacer(Modifier.weight(rest))
+                        }
+                    }
+                }
+            }
+        }
     }
 }

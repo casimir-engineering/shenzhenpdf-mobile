@@ -212,3 +212,20 @@ class FeatureRegistry {
         const val MANIFEST_VALUE = "shenzhenpdf.feature"
     }
 }
+
+/**
+ * Something on its way that the shell shows as a capsule above the bottom bar (Send to a friend, DESIGN.md § 19):
+ * [label], and a bar when [fraction] is known, split into [segments] (fractions of the whole, each in its colour;
+ * empty: one bar in Friends' jade). Tapping it runs [onClick].
+ */
+class ProgressCapsule(
+    val label: String,
+    val fraction: Float? = null,
+    val segments: List<Pair<androidx.compose.ui.graphics.Color, Float>> = emptyList(),
+    val onClick: (() -> Unit)? = null,
+)
+
+/** The capsule the shell shows now; null: none. Features set it, the shell draws it. */
+object ProgressCapsules {
+    val current = kotlinx.coroutines.flow.MutableStateFlow<ProgressCapsule?>(null)
+}
