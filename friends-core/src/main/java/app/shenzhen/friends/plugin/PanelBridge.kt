@@ -1,18 +1,12 @@
-package com.intuition.shenzhenpdf.friends
+package app.shenzhen.friends.plugin
 
 import android.annotation.SuppressLint
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.util.Base64
 import android.webkit.JavascriptInterface
-import android.webkit.MimeTypeMap
 import android.webkit.WebView
-import androidx.core.content.FileProvider
 import app.shenzhen.friends.embed.SZFriends
-import com.intuition.shenzhenpdf.core.AppGraph
-import com.intuition.shenzhenpdf.core.doc.DocKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,18 +16,19 @@ import java.io.File
 import java.security.SecureRandom
 
 /**
- * `window.shenzhenFriends` for the panel's page (friends/panel/bridge-android.ts): each call arrives with a number
- * and is answered with `window.__szf.done(number, ok, json)`; events go out with `window.__szf.event(json)`. What
- * each method does is what tauri-plugin-szfriends' commands do on a phone (tauri/src/commands.rs).
+ * `window.shenzhenFriends` for the panel's page (panel/bridge-android.ts): each call arrives with a number and is
+ * answered with `window.__szf.done(number, ok, json)`; events go out with `window.__szf.event(json)`. What each method
+ * does is what tauri-plugin-szfriends' commands do on a phone (tauri/src/commands.rs).
  */
 @SuppressLint("SetJavaScriptEnabled")
-class PanelBridge(private val web: WebView, val label: String) {
-    private val context: Context get() = web.context
+internal class PanelBridge(private val web: WebView, val label: String) {
+    /** The panel's options while it is on screen (FriendsPanel): the app's own Open and what `#` attaches. */
+    @Volatile var options: FriendsPanelOptions = FriendsPanelOptions()
 
     @JavascriptInterface
     fun call(id: Int, method: String, args: String) {
         val a = runCatching { JSONObject(args) }.getOrDefault(JSONObject())
-        AppGraph.scope.launch(Dispatchers.IO) {
+        FriendsHost.scope.launch(Dispatchers.IO) {
             val answer = runCatching { run(method, a) }
             val (ok, value) = answer.fold({ true to it }, { false to (it.message ?: "failed") })
             val json = when (value) {
@@ -67,9 +62,9 @@ class PanelBridge(private val web: WebView, val label: String) {
         "sharedFiles" -> phoneCopies("sharedFiles") ?: JSONArray()
         "classify" -> classify(a.optJSONArray("paths") ?: JSONArray())
         "stage" -> stage(a.optString("name"), Base64.decode(a.optString("data"), Base64.DEFAULT))
+        "attachDocument" -> attachDocument(a.optString("key"))
         "token" -> ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         "openFile" -> openFile(a.optString("path"))
-        "attachDocument" -> attachDocument(a.optString("key"))
         "showFile" -> showFile(a.optString("path"))
         "locateFile" -> locateFile(a.optString("path"))
         "openSettings" -> command("openUrl", JSONObject().put("url", "szfriends-settings:" + a.optString("target"))) != null
@@ -84,7 +79,7 @@ class PanelBridge(private val web: WebView, val label: String) {
 
     /** One of the Kotlin half's commands (FriendsPlugin), answered on whichever thread it answers. */
     private suspend fun command(name: String, args: JSONObject): String? {
-        val done = kotlinx.coroutines.CompletableDeferred<String?>()
+        val done = CompletableDeferred<String?>()
         withContext(Dispatchers.Main) { SZFriends.command(name, args) { resolved, _ -> done.complete(resolved) } }
         return done.await()
     }
@@ -132,6 +127,13 @@ class PanelBridge(private val web: WebView, val label: String) {
         return file.absolutePath
     }
 
+    /** Something `#` offered (FriendsPanelOptions.attachables), staged by the app as a private copy for sending. */
+    private suspend fun attachDocument(key: String): JSONObject {
+        val source = options.attachables ?: throw IllegalStateException("Nothing can be attached here.")
+        val file = source.stage(key)
+        return JSONObject().put("path", file.absolutePath).put("display_name", file.name)
+    }
+
     /** A preview or a friend's photo from Friends' own folder, as plugin's `image` (files.rs read_helper_image). */
     private fun image(kind: String, path: String, width: Int, height: Int): JSONObject? {
         val folder = when (kind) { "thumbnail" -> "thumbnails"; "picture" -> "pictures"; else -> return null }
@@ -146,48 +148,20 @@ class PanelBridge(private val web: WebView, val label: String) {
             .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
     }
 
-    /** A document `#` offered (an open tab or a recent document), staged as a private copy for sending. */
-    private suspend fun attachDocument(key: String): JSONObject {
-        val ws = AppGraph.workspace
-        val tab = ws.tabs.value.firstOrNull { it.ref.key == key }
-        val file = if (tab != null) Friends.stage(tab) else {
-            val recent = ws.recents.value.firstOrNull { it.ref.key == key }
-                ?: throw IllegalStateException("That document is no longer in your recent documents.")
-            runCatching { Friends.stage(recent.ref) }.getOrElse {
-                throw IllegalStateException("${recent.ref.name} was moved or deleted after you opened it, so it can't be attached.")
-            }
-        }
-        return JSONObject().put("path", file.absolutePath).put("display_name", file.name)
-    }
-
     /**
-     * Open on a received file: a PDF, Markdown, text or image opens in a tab here; anything else in the app that
-     * opens it on this phone (Friends' own openFile, which says so when none does).
+     * Open on a received file: the app's own Open first (FriendsPanelOptions.openFile, e.g. a document in a tab), else
+     * the app that opens it on this phone (Friends' openFile, which says so when none does).
      */
     private suspend fun openFile(path: String): Boolean {
         if (!FriendsHost.wasOffered(path)) return false
-        val name = if (path.startsWith("content://")) Uri.parse(path).lastPathSegment.orEmpty() else File(path).name
-        val kind = DocKind.of(name)
-        if (kind != DocKind.OTHER) {
-            // When Friends lives in another app on this phone, the file comes through it.
-            val uri = SZFriends.uri(path) ?: localUri(path)
-            if (uri != null) {
-                val opened = runCatching {
-                    withContext(Dispatchers.Main) { AppGraph.workspace.open(uri) }
-                }.onFailure { android.util.Log.w("SZPdf.Friends", "open $path", it) }.isSuccess
-                if (opened) {
-                    withContext(Dispatchers.Main) { onOpened?.invoke() }
-                    return true
-                }
-            }
+        options.openFile?.let { own ->
+            val opened = runCatching { own(path) }.getOrDefault(false)
+            if (opened) return true
         }
         return command("openFile", JSONObject().put("path", path)) != null
     }
 
-    /** Set by the page: a received document opened in a tab (the full screen then steps back to it). */
-    var onOpened: (() -> Unit)? = null
-
-    /** Locate on a received file (`files.locate`): SZ Files opens with the file selected. */
+    /** Locate on a received file (`files.locate`): SZ Files shows it, selected. */
     private suspend fun locateFile(path: String): Boolean {
         if (!FriendsHost.wasOffered(path)) return false
         return command("locate", JSONObject().put("path", path))?.let { JSONObject(it).optBoolean("done") } == true
@@ -198,23 +172,6 @@ class PanelBridge(private val web: WebView, val label: String) {
         if (!FriendsHost.wasOffered(path)) return false
         return command("share", JSONObject().put("path", path)) != null
     }
-
-    /** What the workspace opens: the received file itself when this app can read it, else its MediaStore URI. */
-    private fun localUri(path: String): Uri? = when {
-        path.startsWith("content://") -> Uri.parse(path)
-        File(path).canRead() -> Uri.fromFile(File(path))
-        else -> mediaStoreUri(path)
-    }
-
-    /** Received files land in Downloads through MediaStore: their content URI, found by path. */
-    private fun mediaStoreUri(path: String): Uri? = runCatching {
-        val collection = android.provider.MediaStore.Files.getContentUri("external")
-        context.contentResolver.query(
-            collection, arrayOf(android.provider.BaseColumns._ID),
-            "${android.provider.MediaStore.MediaColumns.DATA}=?", arrayOf(path), null,
-        )?.use { c -> if (c.moveToFirst()) android.content.ContentUris.withAppendedId(collection, c.getLong(0)) else null }
-    }.getOrNull()
-
 }
 
 /** The animal set the core unpacks beside its files (FriendsAnimals/: manifest.json and svg/), as files.rs reads it. */

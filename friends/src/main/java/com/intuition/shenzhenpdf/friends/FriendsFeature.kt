@@ -31,6 +31,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import app.shenzhen.friends.plugin.FriendsConfig
+import app.shenzhen.friends.plugin.FriendsHost
 
 /** Shenzhen Friends in ShenzhenPDF: the embedded core, its panel, Send to a friend and received documents. */
 object FriendsFeature : Feature {
@@ -40,7 +43,11 @@ object FriendsFeature : Feature {
     private val sending = MutableStateFlow<OpenDoc?>(null)
 
     override fun onStart(app: AppGraph) {
-        FriendsHost.install(app.context as Application)
+        FriendsHost.install(
+            app.context as Application,
+            // Notification taps (shenzhenpdf://friends/…) go through the app's shell to the screens below.
+            FriendsConfig(appName = "ShenzhenPDF", linkScheme = "shenzhenpdf", handlesLinks = false, logTag = "SZPdf.Friends"),
+        )
     }
 
     override fun services(): List<BackgroundService> = listOf(object : BackgroundService {
@@ -66,21 +73,21 @@ object FriendsFeature : Feature {
                 val badge by FriendsHost.badge.collectAsState()
                 badge?.optInt("count")?.takeIf { it > 0 }
             },
-        ) { FriendsPageView(PanelPage.PANEL, inPanel = true) },
+        ) { FriendsScreen(inPanel = true) },
     )
 
     override fun screens() = listOf(
-        FeatureScreen("friends/panel") { arg -> FriendsPageView(PanelPage.PANEL, arg) },
+        FeatureScreen("friends/panel") { arg -> FriendsScreen(arg) },
         // A notification's tap: shenzhenpdf://friends/conversation/<id> (the shell passes the link as the argument).
         FeatureScreen("friends/conversation") { arg ->
             val id = android.net.Uri.parse(arg).pathSegments.getOrNull(1).orEmpty()
-            FriendsPageView(PanelPage.PANEL, "open:$id")
+            FriendsScreen("open:$id")
         },
     )
 
     override fun settingsPages() = listOf(
         SettingsPage("friends", "Friends", order = Order.LATE, icon = Icons.Rounded.People,
-            summary = "Your name and ID, notifications, received files") { FriendsPageView(PanelPage.SETTINGS) },
+            summary = "Your name and ID, notifications, received files") { FriendsSettingsScreen() },
     )
 
     override fun docActions(): List<DocAction> = listOf(
@@ -109,20 +116,19 @@ object FriendsFeature : Feature {
             FriendsHost.pendingOpen.value = null
             nav.openScreen("friends/panel", if (o.shared) "shared" else "open:${o.conversationId.orEmpty()}")
         }
-        DisposableEffect(activity) { onDispose { if (activity.isFinishing || activity.isDestroyed) PanelPage.destroy(activity) } }
         val doc = sending.collectAsState().value
         if (doc != null) SendSheet(doc, nav, otherApps = { shareWithApps(activity, doc) }) { sending.value = null }
     }
 
     /** "Other apps": Android's share sheet with a copy of the document as it is now. */
     private fun shareWithApps(context: Context, doc: OpenDoc) {
-        AppGraph.scope.launchIo {
-            val file = runCatching { Friends.stage(doc) }.getOrNull() ?: return@launchIo
+        AppGraph.scope.launch(Dispatchers.IO) {
+            val file = runCatching { Friends.stage(doc) }.getOrNull() ?: return@launch
             val uri = runCatching {
                 val dir = java.io.File(context.cacheDir, "szfriends-share").apply { mkdirs() }
                 val copy = java.io.File(dir, file.name).also { file.copyTo(it, overwrite = true) }
                 FileProvider.getUriForFile(context, context.packageName + ".szfriends.share", copy)
-            }.getOrNull() ?: return@launchIo
+            }.getOrNull() ?: return@launch
             file.parentFile?.deleteRecursively()
             val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uri)
                 .setType(doc.ref.mime ?: android.webkit.MimeTypeMap.getSingleton()

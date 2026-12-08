@@ -1,5 +1,6 @@
 package com.intuition.shenzhenpdf.friends
 
+import app.shenzhen.friends.plugin.FriendsHost
 import androidx.compose.ui.graphics.Color
 import com.intuition.shenzhenpdf.core.AppGraph
 import com.intuition.shenzhenpdf.core.doc.OpenDoc
