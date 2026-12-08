@@ -339,6 +339,7 @@ private fun Overflow(state: ShellState, doc: OpenDoc, offer: DocOffer, inBar: Li
             }
             HorizontalDivider()
             DropdownMenuItem(text = { Text("Save a copy") }, onClick = { open = false; state.saveCopy(doc) })
+            ShowInSzFilesItem(doc.ref.path) { open = false }
             commands.filter { it.order >= Order.LATE }.forEach { a -> ActionItem(state, doc, a) { open = false } }
             DropdownMenuItem(text = { Text("Share") }, onClick = { open = false; state.share(doc) })
             DropdownMenuItem(text = { Text("Settings") }, onClick = { open = false; state.openSettings() })
@@ -666,6 +667,7 @@ fun DocumentsPanel(state: ShellState) {
                             state.sendAction?.takeIf { runCatching { it.isAvailable(d) }.getOrDefault(false) }?.let { send ->
                                 DropdownMenuItem(text = { Text(send.title) }, onClick = { menu = false; send.run(state.actionContext(), d) })
                             }
+                            ShowInSzFilesItem(d.ref.path) { menu = false }
                             DropdownMenuItem(text = { Text("Close") }, onClick = { menu = false; state.closeTab(d) })
                         }
                     }

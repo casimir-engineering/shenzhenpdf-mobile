@@ -287,6 +287,14 @@ private fun SectionHeader(text: String, action: String?, onAction: () -> Unit) {
     }
 }
 
+/** "Show in SZ Files" for a document with a real path, when SZ Files can show it; nothing otherwise. */
+@Composable
+internal fun ShowInSzFilesItem(path: String?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val intent = remember(path) { com.intuition.shenzhenpdf.SzFilesPicker.showIntent(context, path) } ?: return
+    DropdownMenuItem(text = { Text("Show in SZ Files") }, onClick = { onDismiss(); runCatching { context.startActivity(intent) } })
+}
+
 /** A recent document's long-press menu, the same everywhere it is listed (DESIGN.md § 11). */
 @Composable
 internal fun RecentMenu(state: ShellState, r: RecentDoc, expanded: Boolean, onDismiss: () -> Unit) {
@@ -295,6 +303,7 @@ internal fun RecentMenu(state: ShellState, r: RecentDoc, expanded: Boolean, onDi
         state.sendAction?.let { send ->
             DropdownMenuItem(text = { Text(send.title) }, onClick = { onDismiss(); state.sendRecent(r) })
         }
+        ShowInSzFilesItem(r.ref.path, onDismiss)
         DropdownMenuItem(text = { Text("Remove from Recent") }, onClick = { onDismiss(); state.ws.forgetRecent(r.ref.key) })
     }
 }
@@ -410,6 +419,7 @@ private fun DeviceRow(state: ShellState, d: DeviceDoc) {
         )
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem(text = { Text("Open in other pane") }, onClick = { menu = false; state.open(Uri.fromFile(File(d.path)), inOtherPane = true) })
+            ShowInSzFilesItem(d.path) { menu = false }
         }
     }
 }

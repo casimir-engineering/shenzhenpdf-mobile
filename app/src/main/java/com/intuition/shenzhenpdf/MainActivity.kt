@@ -30,6 +30,8 @@ import com.intuition.shenzhenpdf.ui.ShenzhenPdfTheme
 import com.intuition.shenzhenpdf.ui.isDarkTheme
 import kotlinx.coroutines.launch
 
+private val PICK_TYPES = arrayOf("application/pdf", "text/markdown", "text/x-markdown", "text/plain", "application/octet-stream")
+
 class MainActivity : ComponentActivity() {
     private lateinit var state: ShellState
 
@@ -64,7 +66,35 @@ class MainActivity : ComponentActivity() {
     }
 
     fun openPicker() {
-        picker.launch(arrayOf("application/pdf", "text/markdown", "text/x-markdown", "text/plain", "application/octet-stream"))
+        lifecycleScope.launch {
+            val intent = if (AppGraph.settings.get(AppSettings.pickWithSzFiles)) SzFilesPicker.intent(this@MainActivity, PICK_TYPES) else null
+            if (intent != null) runCatching { szFilesPicker.launch(intent) }.onSuccess { return@launch }
+            picker.launch(PICK_TYPES)
+        }
+    }
+
+    /** SZ Files as the picker: every document it returns, by its real path when it gives one and we may use it. */
+    private val szFilesPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data ?: return@registerForActivityResult
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val paths = data.getStringArrayExtra(SzFilesPicker.EXTRA_PATHS)?.filter { java.io.File(it).canRead() }
+        if (!paths.isNullOrEmpty() && (AppGraph.docFiles as com.intuition.shenzhenpdf.docs.AppDocFiles).hasAllFilesAccess()) {
+            paths.forEach { state.open(Uri.fromFile(java.io.File(it))) }
+            return@registerForActivityResult
+        }
+        val uris = buildList {
+            data.data?.let { add(it) }
+            data.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { if (it !in this) add(it) } }
+        }
+        val writable = data.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
+        for (uri in uris) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or (if (writable) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0),
+                )
+            }.recoverCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            state.open(uri)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

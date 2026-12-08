@@ -13,6 +13,11 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
 
+    <!-- SZ Files, when installed, is the file picker (Settings › Documents) and shows documents in their folder. -->
+    <queries>
+        <package android:name="com.intuition.szfiles" />
+    </queries>
+
     <application
         android:name=".ShenzhenPdfApp"
         android:label="${appLabel}"
