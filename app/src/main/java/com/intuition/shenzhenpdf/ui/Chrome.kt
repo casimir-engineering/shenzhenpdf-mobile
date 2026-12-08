@@ -554,7 +554,6 @@ fun LeftPane(state: ShellState, doc: OpenDoc?, width: androidx.compose.ui.unit.D
         Box(Modifier.weight(1f).fillMaxWidth()) {
             PanelContent(state, current, doc)
         }
-        SheetSnackbar(state)
         footer.forEach { f ->
             HorizontalDivider(color = if (eink) Color.Black else MaterialTheme.colorScheme.outlineVariant)
             val badge = f.panel?.badge
@@ -657,7 +656,19 @@ fun DocumentsPanel(state: ShellState) {
             item { SectionLabel("Open") }
             tabs.forEach { d ->
                 item(key = "tab-" + d.id) {
-                    PanelRow(d.ref.kind, d.ref.name, folderOf(d.ref), selected = d.id == active?.id) { state.ws.show(d); state.sheetPanel = null }
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        PanelRow(d.ref.kind, d.ref.name, folderOf(d.ref), selected = d.id == active?.id, onLongClick = { menu = true }) {
+                            state.ws.show(d); state.sheetPanel = null
+                        }
+                        DropdownMenu(menu, { menu = false }) {
+                            if (tabs.size > 1) DropdownMenuItem(text = { Text("Open in other pane") }, onClick = { menu = false; state.ws.showInOtherPane(d) })
+                            state.sendAction?.takeIf { runCatching { it.isAvailable(d) }.getOrDefault(false) }?.let { send ->
+                                DropdownMenuItem(text = { Text(send.title) }, onClick = { menu = false; send.run(state.actionContext(), d) })
+                            }
+                            DropdownMenuItem(text = { Text("Close") }, onClick = { menu = false; state.closeTab(d) })
+                        }
+                    }
                 }
             }
         }
@@ -667,8 +678,13 @@ fun DocumentsPanel(state: ShellState) {
             item { SectionLabel("Recent") }
             rest.forEach { r ->
                 item(key = "recent-" + r.ref.key) {
-                    PanelRow(r.ref.kind, r.ref.name, listOfNotNull(folderOf(r.ref), relTime(r.openedAt)).joinToString(" · "), selected = false) {
-                        state.sheetPanel = null; state.openRecent(r)
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        PanelRow(
+                            r.ref.kind, r.ref.name, listOfNotNull(folderOf(r.ref), relTime(r.openedAt)).joinToString(" · "),
+                            selected = false, onLongClick = { menu = true },
+                        ) { state.sheetPanel = null; state.openRecent(r) }
+                        RecentMenu(state, r, menu) { menu = false }
                     }
                 }
             }
@@ -684,8 +700,9 @@ fun SectionLabel(text: String) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PanelRow(kind: DocKind, title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
+private fun PanelRow(kind: DocKind, title: String, subtitle: String?, selected: Boolean, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val eink = LocalEink.current
     val bg = when {
         !selected -> Color.Transparent
@@ -695,7 +712,7 @@ private fun PanelRow(kind: DocKind, title: String, subtitle: String?, selected: 
     val fg = if (selected && eink) Color.White else if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).background(bg)
-            .clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 8.dp),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick).heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val (glyph, tint) = kindGlyph(kind)

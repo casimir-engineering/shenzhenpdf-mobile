@@ -287,6 +287,18 @@ private fun SectionHeader(text: String, action: String?, onAction: () -> Unit) {
     }
 }
 
+/** A recent document's long-press menu, the same everywhere it is listed (DESIGN.md § 11). */
+@Composable
+internal fun RecentMenu(state: ShellState, r: RecentDoc, expanded: Boolean, onDismiss: () -> Unit) {
+    DropdownMenu(expanded, onDismiss) {
+        DropdownMenuItem(text = { Text("Open in other pane") }, onClick = { onDismiss(); state.openRecent(r, inOtherPane = true) })
+        state.sendAction?.let { send ->
+            DropdownMenuItem(text = { Text(send.title) }, onClick = { onDismiss(); state.sendRecent(r) })
+        }
+        DropdownMenuItem(text = { Text("Remove from Recent") }, onClick = { onDismiss(); state.ws.forgetRecent(r.ref.key) })
+    }
+}
+
 /** A recent document as a card: its first page, how far you got, name, when (DESIGN.md § 11). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -317,10 +329,7 @@ private fun RecentCard(state: ShellState, r: RecentDoc, fraction: Float?, width:
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text("Open in other pane") }, onClick = { menu = false; state.openRecent(r, inOtherPane = true) })
-            DropdownMenuItem(text = { Text("Remove from Recent") }, onClick = { menu = false; state.ws.forgetRecent(r.ref.key) })
-        }
+        RecentMenu(state, r, menu) { menu = false }
     }
 }
 
@@ -344,10 +353,7 @@ private fun RecentRow(state: ShellState, r: RecentDoc) {
             r.ref.kind, bmp, r.ref.name, listOfNotNull(folderOf(r.ref), relTime(r.openedAt)).joinToString(" · "),
             Modifier.combinedClickable(onClick = { state.openRecent(r) }, onLongClick = { menu = true }),
         )
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text("Open in other pane") }, onClick = { menu = false; state.openRecent(r, inOtherPane = true) })
-            DropdownMenuItem(text = { Text("Remove from Recent") }, onClick = { menu = false; state.ws.forgetRecent(r.ref.key) })
-        }
+        RecentMenu(state, r, menu) { menu = false }
     }
 }
 
