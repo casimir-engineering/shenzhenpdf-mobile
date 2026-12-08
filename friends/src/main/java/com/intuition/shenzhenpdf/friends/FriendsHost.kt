@@ -40,6 +40,17 @@ object FriendsHost : SZFriends.Listener {
         "transfers.progress", "notifications.focus", "background.reachable", "files.share",
     )
 
+    /**
+     * This connection's capabilities: Locate on received files when SZ Files is here to show them (`files.locate`),
+     * and in a guest (another app holds Friends here) `friends.guest` without Stay reachable, which is that app's.
+     */
+    private fun capabilities(): List<String> {
+        val guest = runCatching { SZFriends.role() == "guest" }.getOrDefault(false)
+        val locate = runCatching { com.shenzhen.friends.FriendsPlugin.showsFiles(AppGraph.context) }.getOrDefault(false)
+        return CAPABILITIES.filter { !(guest && it == "background.reachable") } +
+            listOfNotNull("files.locate".takeIf { locate }, "friends.guest".takeIf { guest })
+    }
+
     /** Received files in these offer Open, which opens them in the app that opens them on this phone. */
     private val OPEN_FORMATS = listOf("*")
 
@@ -174,7 +185,7 @@ object FriendsHost : SZFriends.Listener {
             .put("protocol", JSONObject().put("major", 1).put("minor", 0).put("min_major", 1))
             .put("client", client)
             .put("embedded_helper", JSONObject.NULL)
-            .put("capabilities", JSONArray(CAPABILITIES))
+            .put("capabilities", JSONArray(capabilities()))
             .put("open_formats", JSONArray(OPEN_FORMATS))
             .put("locale", "en")
         SZFriends.send(hello.toString())
