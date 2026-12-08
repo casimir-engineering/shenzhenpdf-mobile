@@ -193,7 +193,6 @@ private fun DocumentView(v: PdfViewer) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val hasKeyboard = LocalConfiguration.current.keyboard != Configuration.KEYBOARD_NOKEYS
     val focus = remember { FocusRequester() }
     val ctl = remember(v) { Controller(v, scope) }
     val chrome = LocalPageChrome.current
@@ -206,14 +205,15 @@ private fun DocumentView(v: PdfViewer) {
     ctl.navigator = navigator
     ctl.view = view
     ctl.haptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-    ctl.onTapFocus = { if (hasKeyboard) runCatching { focus.requestFocus() } }
+    // The pages take the keys (volume keys turn pages; arrows and shortcuts with a keyboard).
+    ctl.onTapFocus = { runCatching { focus.requestFocus() } }
     DisposableEffect(v, ctl) {
         val step: (Int) -> Unit = { ctl.zoomStep(it) }
         v.zoomStep = step
         onDispose { if (v.zoomStep === step) v.zoomStep = null }
     }
-    // Page by page: the volume keys turn pages, so the pages take the keys.
-    LaunchedEffect(v.paged) { if (v.paged) runCatching { focus.requestFocus() } }
+    // The volume keys turn pages (or a screen when scrolling), so the pages take the keys.
+    LaunchedEffect(v, v.paged) { runCatching { focus.requestFocus() } }
 
     // Ask for the pictures the view needs as it moves.
     LaunchedEffect(v) {
@@ -250,7 +250,7 @@ private fun DocumentView(v: PdfViewer) {
             .onSizeChanged { size = it }
             .onKeyEvent { e ->
                 val volume = e.key == Key.VolumeUp || e.key == Key.VolumeDown
-                if (volume && v.paged) { if (e.type == KeyEventType.KeyDown) ctl.key(e.key, false); true }
+                if (volume) { if (e.type == KeyEventType.KeyDown) ctl.key(e.key, false); true }
                 else e.type == KeyEventType.KeyDown && ctl.key(e.key, e.isCtrlPressed)
             }
             .focusRequester(focus)
@@ -619,8 +619,8 @@ private class Controller(val v: PdfViewer, val scope: CoroutineScope) {
             ctrl && (k == Key.Equals || k == Key.Plus || k == Key.NumPadAdd) -> zoomStep(+1)
             ctrl && (k == Key.Minus || k == Key.NumPadSubtract) -> zoomStep(-1)
             ctrl && k == Key.Zero -> zoomStep(0)
-            l.paged && k == Key.VolumeDown -> page(+1)
-            l.paged && k == Key.VolumeUp -> page(-1)
+            k == Key.VolumeDown -> page(+1)
+            k == Key.VolumeUp -> page(-1)
             k == Key.PageDown || k == Key.Spacebar -> page(+1)
             k == Key.PageUp -> page(-1)
             k == Key.DirectionDown -> pan(Offset(0f, -step))

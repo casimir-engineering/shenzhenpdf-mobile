@@ -6,6 +6,7 @@ import android.content.MutableContextWrapper
 import android.graphics.Rect
 import android.net.Uri
 import android.view.ActionMode
+import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -79,6 +80,7 @@ internal class MdWebView(
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                requestFocus()
                 onLoaded?.invoke()
             }
         }
@@ -89,6 +91,17 @@ internal class MdWebView(
 
     fun attachTo(context: Context) {
         wrapper.baseContext = context
+    }
+
+    // The volume keys move one screen while the document is open (DESIGN.md § 9).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val dir = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+            KeyEvent.KEYCODE_VOLUME_UP -> -1
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) evaluateJavascript("window.scrollBy(0, $dir * Math.round(window.innerHeight * 0.9))", null)
+        return true
     }
 
     // Keep the selection handles but show our own menu instead of the system toolbar.
