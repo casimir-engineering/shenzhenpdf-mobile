@@ -102,3 +102,4 @@ mark.sz-flash { background: var(--flash); border-radius: 2px; transition: backgr
 :root.eink mark.sz-flash, :root.eink .sz-flash-block { transition: none; outline: 2px solid var(--text); }
 :root.eink .hljs, :root.eink .hljs * { color: var(--text) !important; background: transparent !important; }
 :root.eink * { transition: none !important; animation: none !important; }
+:root.eink mark.sz-comment { background: transparent; border-bottom: 2px solid var(--text); }

@@ -10,7 +10,12 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.artifex.mupdf.fitz.ColorSpace
 import com.artifex.mupdf.fitz.Cookie
+import com.artifex.mupdf.fitz.DisplayListDevice
+import com.artifex.mupdf.fitz.PDFAnnotation
+import com.artifex.mupdf.fitz.PDFPage
+import com.artifex.mupdf.fitz.Path
 import com.artifex.mupdf.fitz.DisplayList
 import com.artifex.mupdf.fitz.Document
 import com.artifex.mupdf.fitz.Link
@@ -94,6 +99,13 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
 
     fun gen(page: Int) = allGen * 100_000 + (gens[page] ?: 0)
 
+    /**
+     * E-ink (DESIGN.md § 25): commented words get a black underline in place of the amber tint. Set from the main
+     * thread; the viewer invalidates every page when it changes.
+     */
+    @Volatile
+    var underlineComments = false
+
     // ---------------------------------------------------------------- document thread
 
     /** The display list of [page], retained for the caller: call [PageInfo.release] when done. */
@@ -119,7 +131,7 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
         val p = d.loadPage(page)
         try {
             val b = p.bounds
-            val dl = p.toDisplayList()
+            val dl = (if (underlineComments) underlined(p, b) else null) ?: p.toDisplayList()
             val ls = p.links.orEmpty().mapNotNull { l -> linkOf(d, l, b.x0, b.y0) }
             val info = PageInfo(dl, b.x0, b.y0, ls)
             infos[page] = info
@@ -133,6 +145,36 @@ internal class Engine(val session: PdfSession, private val scope: CoroutineScope
         } finally {
             p.destroy()
         }
+    }
+
+    /** The page with each comment's highlight drawn as a black underline; null when the page has no comment. */
+    private fun underlined(p: com.artifex.mupdf.fitz.Page, b: com.artifex.mupdf.fitz.Rect): DisplayList? {
+        val annots = (p as? PDFPage)?.annotations.orEmpty()
+        val comments = annots.filter {
+            runCatching { it.type == PDFAnnotation.TYPE_HIGHLIGHT && !it.contents.isNullOrEmpty() &&
+                it.flags and PDFAnnotation.IS_HIDDEN == 0 }.getOrDefault(false)
+        }
+        if (comments.isEmpty()) return null
+        val dl = DisplayList(b)
+        val dev = DisplayListDevice(dl)
+        try {
+            val m = Matrix()
+            p.runPageContents(dev, m, null)
+            for (a in annots) if (a !in comments) a.run(dev, m, null)
+            p.runPageWidgets(dev, m, null)
+            val path = Path()
+            for (a in comments) for (i in 0 until a.quadPointCount) {
+                val r = a.getQuadPoint(i).toRect()
+                val t = ((r.y1 - r.y0) * 0.08f).coerceIn(1f, 2f)
+                path.moveTo(r.x0, r.y1 - t); path.lineTo(r.x1, r.y1 - t); path.lineTo(r.x1, r.y1); path.lineTo(r.x0, r.y1)
+                path.closePath()
+            }
+            dev.fillPath(path, false, m, ColorSpace.DeviceGray, floatArrayOf(0f), 1f, 0)
+            dev.close()
+        } finally {
+            dev.destroy()
+        }
+        return dl
     }
 
     private fun linkOf(d: Document, l: Link, x0: Float, y0: Float): PageLink? = runCatching {

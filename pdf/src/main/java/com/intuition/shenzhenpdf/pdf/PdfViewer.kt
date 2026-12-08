@@ -121,7 +121,12 @@ internal class PdfViewer(override val doc: OpenDoc) : DocViewer, PasswordCapable
             }
         }
         scope.launch { AppGraph.settings.flow(PdfSettings.nightMode).collect { night = it } }
-        scope.launch { AppGraph.settings.flow(CoreSettings.einkMode).collect { eink = it } }
+        scope.launch {
+            AppGraph.settings.flow(CoreSettings.einkMode).collect {
+                eink = it
+                if (engine.underlineComments != it) { engine.underlineComments = it; engine.invalidate(-1); thumbs.evictAll() }
+            }
+        }
         scope.launch {
             PdfSettings.pageByPageFlow().collect { v ->
                 if (v != paged) {
