@@ -34,12 +34,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Friends in ShenzhenPDF's look: the app's greys, type, corners and accent (its primary colour), sheets on the
- * app's dialog colour, and [background] what the panel sits on.
+ * Friends in ShenzhenPDF's look: the app's greys, type and corners, Friends' jade as the theme's tertiary colour,
+ * sheets on the app's dialog colour, and [background] what the panel sits on.
  */
 @Composable
 internal fun pdfFriendsTheme(background: Color = MaterialTheme.colorScheme.background): FriendsTheme {
-    val base = FriendsTheme.fromMaterial()
+    val cs = MaterialTheme.colorScheme
+    val base = FriendsTheme.fromMaterial(accent = cs.tertiary, onAccent = cs.onTertiary)
     return base.copy(colors = base.colors.copy(surface = background, sheet = LocalSzPdf.current.dialog))
 }
 
