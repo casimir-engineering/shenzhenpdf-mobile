@@ -146,7 +146,11 @@ object Tools {
     suspend fun call(name: String, args: JSONObject, grant: Grant): ToolResult {
         val touched = ArrayList<String>()
         return try {
-            if (name in WRITE_TOOLS && !grant.write) throw ToolError("not-allowed", "This app may only read documents.")
+            if (name in WRITE_TOOLS && !grant.write) {
+                // Name the document in the activity list, so the refused row says which one.
+                args.optString("file").takeIf { it.isNotBlank() }?.let { touched += it.substringAfterLast('/') }
+                throw ToolError("not-allowed", "This app may only read documents.")
+            }
             val out: Any = when (name) {
                 "state" -> state(grant)
                 "open" -> open(args, grant, touched)
@@ -681,7 +685,11 @@ object Tools {
                 }
             }
         }
-        val c = review().add(doc, anchor, text, author(args, grant))
+        val by = author(args, grant)
+        val added = review().add(doc, anchor, text, by)
+        // The review service can answer with a neighbouring comment on the same page; answer with the one just added.
+        val c = if (added.text == text.trim()) added
+            else currentComments(doc).lastOrNull { it.text == text.trim() && it.author == by } ?: added
         return ok().put("tab", doc.id).put("comment", commentJson(c))
     }
 
