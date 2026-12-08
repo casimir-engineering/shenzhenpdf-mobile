@@ -12,6 +12,13 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -125,6 +132,13 @@ internal fun FriendsPageView(mode: String, arg: String = "", inPanel: Boolean = 
     val nav = LocalNavigator.current
     val page = PanelPage.get(activity, mode)
     val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    // Settings: which app on this phone holds Friends for every app (null: this one keeps it to itself).
+    var homeName by remember { mutableStateOf<String?>(null) }
+    if (mode == PanelPage.SETTINGS) LaunchedEffect(Unit) {
+        homeName = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { app.shenzhen.friends.embed.SZFriends.homeName() }.getOrNull()
+        }
+    }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     // What the panel sits on: the tablet's left pane, the phone's panel sheet, or a screen of its own.
     val bg = when {
@@ -161,10 +175,18 @@ internal fun FriendsPageView(mode: String, arg: String = "", inPanel: Boolean = 
         }
     }
     val padding = if (inPanel) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding().imePadding()
-    Box(Modifier.fillMaxSize().background(bg)) {
+    Column(padding.background(bg)) {
+        homeName?.let { name ->
+            androidx.compose.material3.Text(
+                "Friends for all your apps is in $name.",
+                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
         AndroidView(
             factory = { (page.web.parent as? ViewGroup)?.removeView(page.web); page.web },
-            modifier = padding,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
