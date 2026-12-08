@@ -6,6 +6,8 @@ plugins {
 
 // -PidSuffix=<name> installs side by side: com.intuition.shenzhenpdf.<name>, labelled "ShenzhenPDF <name>".
 val idSuffix: String = providers.gradleProperty("idSuffix").orNull?.trim().orEmpty()
+// -PwithoutFriends leaves Shenzhen Friends out (test builds on shared devices: installing it creates an identity).
+val withoutFriends: Boolean = providers.gradleProperty("withoutFriends").isPresent
 require(idSuffix.matches(Regex("[a-z0-9_]*"))) { "idSuffix must be lower-case letters, digits or _: $idSuffix" }
 
 android {
@@ -69,7 +71,7 @@ dependencies {
     implementation(project(":markdown"))
     implementation(project(":annotate"))
     implementation(project(":review"))
-    implementation(project(":friends"))
+    if (!withoutFriends) implementation(project(":friends"))
     implementation(project(":agents"))
 
     implementation(libs.androidx.activity.compose)

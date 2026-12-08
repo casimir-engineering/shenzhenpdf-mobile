@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.intuition.shenzhenpdf.core.AppGraph
@@ -229,6 +230,8 @@ private fun PhoneBar(st: DocAnnotations, askClear: () -> Unit) {
         CurrentSwatch(color, widthIndex, current, onClick = ::toggleTray)
     }
 
+    // Back closes the tray first; only the next Back leaves Annotate.
+    BackHandler(enabled = tray) { st.trayOpen.value = false; closedAt = SystemClock.uptimeMillis() }
     if (tray) {
         Popup(
             popupPositionProvider = AboveBar,

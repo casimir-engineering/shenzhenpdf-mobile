@@ -114,6 +114,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
@@ -861,6 +863,9 @@ private fun SelectionUi(v: PdfViewer, s: Sel, ctl: Controller) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectionMenu(v: PdfViewer, s: Sel) {
+    val hlSetting = com.intuition.shenzhenpdf.core.settings.CoreSettings.highlightColor
+    val hlColor by remember { AppGraph.settings.flow(hlSetting) }.collectAsState(hlSetting.default)
+    var colours by remember(s) { mutableStateOf(false) }
     val vp = v.viewport
     val context = LocalContext.current
     val navigator = LocalNavigator.current
@@ -886,7 +891,8 @@ private fun SelectionMenu(v: PdfViewer, s: Sel) {
     val maxW = with(density) { (vp.viewW - 2 * gap).coerceAtLeast(0f).toDp() }
 
     fun run(a: SelectionAction) {
-        val ac = ActionContext(context, navigator) { block -> scope.launch { block() } }
+        // The menu leaves as the selection clears, so the action's work must outlive it.
+        val ac = ActionContext(context, navigator) { block -> AppGraph.scope.launch(kotlinx.coroutines.Dispatchers.Main) { block() } }
         runCatching { a.run(ac, v.doc, sel) }
         v.clearSelection()
     }
@@ -924,12 +930,34 @@ private fun SelectionMenu(v: PdfViewer, s: Sel) {
         shadowElevation = if (eink) 0.dp else 3.dp,
     ) {
         FlowRow(Modifier.padding(horizontal = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (colours && highlight != null) {
+                // Long-press on Highlight: the four highlighter colours in place of the menu.
+                for ((name, c) in InkColors.highlighters) {
+                    val argb = c.toArgb()
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape)
+                            .semantics { contentDescription = "Highlight $name" }
+                            .clickable {
+                                AppGraph.scope.launch { AppGraph.settings.set(hlSetting, argb) }
+                                run(highlight)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(32.dp).background(c, CircleShape)
+                                .then(if (eink) Modifier.border(1.5.dp, Color.Black, CircleShape) else Modifier)
+                                .then(if (argb == hlColor) Modifier.padding(2.dp).border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier),
+                        )
+                    }
+                }
+                return@FlowRow
+            }
             MenuWord("Copy") { copy(s.text) }
             highlight?.let { a ->
                 MenuWord("Highlight", leading = {
-                    Box(Modifier.size(10.dp).background(InkColors.highlighters[0].second, CircleShape))
+                    Box(Modifier.size(10.dp).background(Color(hlColor), CircleShape))
                     Spacer(Modifier.width(8.dp))
-                }) { run(a) }
+                }, onLongClick = { colours = true }) { run(a) }
             }
             comment?.let { a -> MenuWord(a.title) { run(a) } }
             for (a in others) MenuWord(a.title) { run(a) }
@@ -973,13 +1001,17 @@ private fun SelectionMenu(v: PdfViewer, s: Sel) {
 }
 
 @Composable
-private fun MenuWord(text: String, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun MenuWord(text: String, leading: (@Composable () -> Unit)? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick)
+            .then(
+                if (onLongClick != null) Modifier.combinedClickable(onLongClick = onLongClick, onClick = onClick)
+                else Modifier.clickable(onClick = onClick)
+            )
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

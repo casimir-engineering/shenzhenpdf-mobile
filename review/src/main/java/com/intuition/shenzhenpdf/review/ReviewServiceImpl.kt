@@ -87,7 +87,7 @@ object Review : ReviewService {
         doc.ref.key + "\u0000" + (anchor.page ?: -1) + "\u0000" + (anchor.line ?: -1) + "\u0000" + anchor.text
 
     /** Last-used highlighter colour (ARGB), one of the four highlighter colours; the selection menu shows its dot. */
-    val highlightColor = com.intuition.shenzhenpdf.core.settings.Setting.int("review.highlightColor", 0xFFFFD43B.toInt())
+    val highlightColor = com.intuition.shenzhenpdf.core.settings.CoreSettings.highlightColor
 
     // ---- names ----
 
