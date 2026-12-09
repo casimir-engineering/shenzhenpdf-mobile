@@ -48,7 +48,7 @@ data class SzPdfExtras(
     val formField: Color,
     /** Compare. */
     val added: Color, val addedText: Color, val removed: Color, val removedText: Color,
-    /** Friends' jade (same as `tertiary`). */
+    /** Friends things (Send to a friend, the Friends tab): the accent, `primary`. */
     val friends: Color,
 )
 
@@ -59,7 +59,7 @@ val SzPdfExtrasLight = SzPdfExtras(
     searchMatch = Color(0x99FFE066), searchCurrent = Color(0xB3FF9F1C), searchCurrentEdge = Color(0xFFC46A00),
     textSelection = Color(0x4D0B66D9), formField = Color(0x140B66D9),
     added = Color(0xFFDDF4E6), addedText = Color(0xFF0F5C33), removed = Color(0xFFFBE0E0), removedText = Color(0xFF7A0F16),
-    friends = Color(0xFF197655),
+    friends = Color(0xFF0B66D9),
 )
 
 val SzPdfExtrasDark = SzPdfExtras(
@@ -69,7 +69,7 @@ val SzPdfExtrasDark = SzPdfExtras(
     searchMatch = Color(0x99FFE066), searchCurrent = Color(0xCCFF9F1C), searchCurrentEdge = Color(0xFFFFC266),
     textSelection = Color(0x6666A8FF), formField = Color(0x2966A8FF),
     added = Color(0xFF173D2A), addedText = Color(0xFFBDEFD2), removed = Color(0xFF5C1A1D), removedText = Color(0xFFFFDAD6),
-    friends = Color(0xFF74DFB7),
+    friends = Color(0xFF66A8FF),
 )
 
 /** E-ink: commented words get a 2 dp black underline, the current search match a 3 dp black box, fields a dashed box. */
