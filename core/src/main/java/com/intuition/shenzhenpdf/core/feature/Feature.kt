@@ -117,7 +117,7 @@ interface DocAction {
     val order: Int get() = Order.MIDDLE
     /** True puts it in the toolbar when there is room; otherwise it goes in the overflow menu. */
     val prominent: Boolean get() = false
-    /** Goes to a person (Send to a friend): drawn in Friends' jade, and kept in the phone's top bar. */
+    /** Goes to a person (Send to a friend): drawn in the accent, and kept in the phone's top bar. */
     val accent: Boolean get() = false
     /** For on/off commands (Night mode): whether it is on now, shown as a check in menus. Null: not a toggle. */
     val checked: (@Composable (OpenDoc) -> Boolean)? get() = null
@@ -216,7 +216,7 @@ class FeatureRegistry {
 /**
  * Something on its way that the shell shows as a capsule above the bottom bar (Send to a friend, DESIGN.md § 19):
  * [label], and a bar when [fraction] is known, split into [segments] (fractions of the whole, each in its colour;
- * empty: one bar in Friends' jade). Tapping it runs [onClick].
+ * empty: one bar in the accent). Tapping it runs [onClick].
  */
 class ProgressCapsule(
     val label: String,

@@ -565,7 +565,7 @@ fun LeftPane(state: ShellState, doc: OpenDoc?, width: androidx.compose.ui.unit.D
             ) {
                 Icon(f.icon, null, tint = LocalSzPdf.current.friends, modifier = Modifier.size(22.dp))
                 Text(f.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 16.dp))
-                if (n != null && n > 0) CountBadge(n, color = MaterialTheme.colorScheme.tertiary, content = MaterialTheme.colorScheme.onTertiary)
+                if (n != null && n > 0) CountBadge(n, color = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary)
             }
         }
     }

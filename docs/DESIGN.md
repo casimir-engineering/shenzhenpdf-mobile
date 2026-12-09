@@ -20,7 +20,9 @@ version of the desktop ShenzhenPDF. It takes SZ Files' neutral greys, type scale
 search band, tab strip, left pane, split rules, e-ink rules and the AI approval sheet unchanged, so the two apps
 feel like one product. What is its own: the accent is the **ShenzhenPDF blue** of the app icon (deeper than SZ
 Files' libadwaita blue), the warm peach of the icon's backdrop appears only in the icon, and the desktop's
-colourful palettes become the ink and highlighter colours. Friends keeps its jade, as in every SZ app.
+colourful palettes become the ink and highlighter colours. Friends is part of the app and looks it: its panel,
+Settings › Friends and the Send sheet take this file's colours (the blue accent included), type, shapes and controls
+(§ 4 Rules, § 19).
 
 ## 1. Principles
 
@@ -87,8 +89,8 @@ object SzPdfColors {
         primaryContainer = Color(0xFFDBE8FC), onPrimaryContainer = Color(0xFF0A3E80),
         secondary = Color(0xFF0B66D9), onSecondary = Color(0xFFFFFFFF),
         secondaryContainer = Color(0xFFDBE8FC), onSecondaryContainer = Color(0xFF0A3E80),
-        tertiary = Color(0xFF197655), onTertiary = Color(0xFFFFFFFF),              // Friends only (jade)
-        tertiaryContainer = Color(0xFFD6F1E5), onTertiaryContainer = Color(0xFF0B3D2B),
+        tertiary = Color(0xFF0B66D9), onTertiary = Color(0xFFFFFFFF),              // no use of its own: = primary
+        tertiaryContainer = Color(0xFFDBE8FC), onTertiaryContainer = Color(0xFF0A3E80),
         error = Color(0xFFC01C28), onError = Color(0xFFFFFFFF),
         errorContainer = Color(0xFFFBE0E0), onErrorContainer = Color(0xFF7A0F16),
         background = Color(0xFFFAFAFB), onBackground = Color(0xFF1E1E22),
@@ -107,8 +109,8 @@ object SzPdfColors {
         primaryContainer = Color(0xFF1C3A63), onPrimaryContainer = Color(0xFFD4E5FF),
         secondary = Color(0xFF66A8FF), onSecondary = Color(0xFF0A2A55),
         secondaryContainer = Color(0xFF1C3A63), onSecondaryContainer = Color(0xFFD4E5FF),
-        tertiary = Color(0xFF74DFB7), onTertiary = Color(0xFF102B22),
-        tertiaryContainer = Color(0xFF1B3E31), onTertiaryContainer = Color(0xFFBFF0DC),
+        tertiary = Color(0xFF66A8FF), onTertiary = Color(0xFF0A2A55),
+        tertiaryContainer = Color(0xFF1C3A63), onTertiaryContainer = Color(0xFFD4E5FF),
         error = Color(0xFFFF8A80), onError = Color(0xFF3B0A0A),
         errorContainer = Color(0xFF5C1A1D), onErrorContainer = Color(0xFFFFDAD6),
         background = Color(0xFF222226), onBackground = Color(0xFFF4F4F6),
@@ -196,10 +198,16 @@ val SzPdfExtrasEink = SzPdfExtras(
 Rules:
 
 - **Accent** (`primary`) appears in: the current place (selected pane tab, chip, row), the active tab and active
-  pane markers, links, text selection, the fast-scroll thumb while dragged, one filled button per screen. Nowhere
-  else: no tinted bars, no coloured headers.
-- **Jade** (`tertiary`) only for Friends: Send to a friend, the Friends panel, friend avatars. It says "this goes to
-  a person".
+  pane markers, links, text selection, the fast-scroll thumb while dragged, one filled button per screen, and what
+  goes to a person (Send to a friend, the Friends unread count and avatar rings). Nowhere else: no tinted bars, no
+  coloured headers.
+- **Friends** has no colour of its own (`SzPdfExtras.friends` is the accent, `tertiary` equals `primary`). The
+  Friends library draws the panel, Settings › Friends and the Send sheet from this theme: `pdfFriendsTheme()`
+  (friends/Screens.kt) is `FriendsTheme.fromMaterial()` (the Material theme above: blue accent, greys, type scale,
+  corners, outlined fields, segmented buttons, `full` buttons, switches, flat surfaces) with this app's own
+  differences: the 56 dp title (48 dp and `titleMedium` under the panel's tabs), menus, dialogs and sheets on
+  `dialog` with a 12 dp menu corner, the panel on what it sits on (`dialog` in the phone's panel sheet,
+  `surfaceContainer` in the tablet's pane, `surface` full screen), and 1 dp `outline` borders on e-ink.
 - **Amber** (`commentPin`) only for comments: pins, commented words, the quote bar in comment sheets.
 - **Red** (`error`) only for destructive confirms and failures. Deleting a stroke or comment is undoable, so its
   button is not red.
@@ -317,7 +325,7 @@ chips. Names used:
 | Home / back to documents | `ArrowBack` | Panels (phone) | `MenuBook` |
 | Outline | `Toc` | Pages | `GridView` |
 | Search | `Search` | Comments | `ChatBubbleOutline` (count badge) |
-| Versions | `History` | Friends / Send | `People` / `Send` (jade) |
+| Versions | `History` | Friends / Send | `People` / `Send` (accent) |
 | Annotate | `Draw` | Fill & Sign | `Signature` (fallback `HistoryEdu`) |
 | Pen | `Edit` | Highlighter | `BorderColor` |
 | Eraser | `InkEraser` | Shapes | `Category` (line `HorizontalRule`, arrow `ArrowRightAlt`, rect `CropSquare`, ellipse `Circle`) |
@@ -343,7 +351,7 @@ two panes. No bottom bar: search lives in the left pane's Search tab, Ctrl+F foc
 `tablet-split.png`.
 
 - Top bar: `[ViewSidebar] [name, titleMedium, weight 1] [page field "12 / 240"] [− zoom +] [Night mode]
-  [Annotate] [Send, jade] [MoreVert]`. The page field is tappable (type a page number, Return goes).
+  [Annotate] [Send, accent] [MoreVert]`. The page field is tappable (type a page number, Return goes).
 - At 600–839 the left pane overlays the page when opened from the toggle (scrim-less, closes after a choice) and
   is closed by default in portrait; at ≥ 840 it pushes the page and is open by default.
 
@@ -361,7 +369,7 @@ e-ink). The inactive pane is not dimmed. On a foldable with a separating hinge, 
 
 ## 9. Reading chrome (phone; mockup `phone-reading.png`)
 
-**Top bar** (56, `surface`): `[ArrowBack → Home] [document name, titleSmall, weight 1] [Send (jade)]
+**Top bar** (56, `surface`): `[ArrowBack → Home] [document name, titleSmall, weight 1] [Send (accent)]
 [MoreVert]`. Overflow, in this order: Open in other pane · New version · Night mode ✓ · Page by page ✓ · Keep
 screen on ✓ · Save a copy · Save final copy (only when something was filled or signed) · Share · Settings.
 
@@ -423,7 +431,7 @@ other pane · Send to a friend. No "+" (opening is the home's job; on tablets `F
    112 × 150 (`small` corner, `pageEdge` line, crop top), a 3 dp reading-progress bar along its bottom edge
    (`primary` on `surfaceContainerHigh`; hidden at 0 %), name `tileName` 2 lines, meta `bodySmall` "Yesterday".
    Markdown: the first screen of its rendered page. Friends-received documents carry the sender's 18 dp avatar
-   (jade ring) on the thumbnail's bottom-left. Long-press: menu Open in other pane · Send to a friend · Remove from
+   (`primary` ring) on the thumbnail's bottom-left. Long-press: menu Open in other pane · Send to a friend · Remove from
    Recent.
 4. **On this device**: header "On this device" + count (`meta`, "312"), a chip row (32 tall, 8 gaps): **All** ·
    PDF · Markdown · Downloads · WeChat · Friends (only chips that have documents), then rows (72): thumbnail
@@ -487,7 +495,7 @@ remembered. Comments in the bottom bar opens this sheet on the Comments tab.
 with six 48 × 48 targets: `Description` **Documents**, `Toc` **Outline**, `GridView` **Pages**, `Search`
 **Search**, `ChatBubbleOutline` **Comments**, `History` **Versions**. Selected: `primaryContainer` pill 48 × 32
 behind an `onPrimaryContainer` icon (M3 navigation-rail indicator); tooltips with the names. Under it the panel
-content. A pinned footer row (48, 1 dp top divider): `People` in jade + "Friends" + unread count in a jade pill;
+content. A pinned footer row (48, 1 dp top divider): `People` in the accent + "Friends" + unread count in a `primary` pill;
 it opens the Friends panel in the pane (header with `ArrowBack`).
 
 - **Outline**: a filter field at the top ("Filter chapters", as on the desktop), then rows 48: title (`bodyMedium`,
@@ -625,12 +633,12 @@ a row "38 unchanged lines" (`meta`, tap to expand). Text `SzPdfTextStyles.mono` 
 
 As SZ Files (§ 20–21 there), in this app's words:
 
-- **Send to a friend** (top bar `Send` in jade; recent card menu; Android share sheet "Send to a friend"): sheet
-  titled "Send “Contract.pdf”", row "Friends and your devices": 64 avatars (jade ring if online) with names; own
+- **Send to a friend** (top bar `Send` in the accent; recent card menu; Android share sheet "Send to a friend"): sheet
+  titled "Send “Contract.pdf”", row "Friends and your devices": 64 avatars (`primary` ring if online) with names; own
   devices first ("Your MacBook"). Tap sends at once; a progress capsule above the bottom bar shows "Sending to
   Mei · 42 %" with the Friends multi-colour bar; done → snackbar "Sent to Mei". Row 2 "Other apps" → Android
   share sheet. Comments go with the document; nothing to choose.
-- **Friends panel**: friends list (avatar 40, name, last message 1 line `meta`, time, jade unread dot), tap →
+- **Friends panel**: friends list (avatar 40, name, last message 1 line `meta`, time, `primary` unread dot), tap →
   conversation: messages as in SZ Friends; a received PDF or Markdown is a card (first page 56 × 74, name, size)
   with `TextButton("Open")` (opens in a tab; once opened: "Opened" in `meta`).
 - Notifications "Mei sent you Contract.pdf" open the document directly; message notifications open the
@@ -646,7 +654,7 @@ Allow, screen lock for change scope, 2-minute timeout, e-ink rules). Words for t
   an app on this phone: Tasker").
 - Permission rows (only those asked): `Visibility` "Read documents" + where: "Documents open in ShenzhenPDF" or
   "Documents you choose"; `Edit` in `caution` "Change documents" + "Add comments, drawings and form entries, save
-  versions"; `Send` in jade "Send documents to friends".
+  versions"; `Send` in the accent "Send documents to friends".
 - Scope: `Read only | Read and change`; "Choose documents" opens the picker. How long: `This time | Until I remove
   it`, with "You can remove it any time in Settings › AI access."
 - After Allow: snackbar "Claude Code can now read your documents" + `Show`. While connected: notification "Claude

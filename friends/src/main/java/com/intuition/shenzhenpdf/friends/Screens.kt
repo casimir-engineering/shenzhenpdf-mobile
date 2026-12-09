@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import app.shenzhen.friends.embed.SZFriends
 import app.shenzhen.friends.plugin.FriendsAttachable
 import app.shenzhen.friends.plugin.FriendsAttachables
@@ -26,6 +27,7 @@ import com.intuition.shenzhenpdf.core.doc.DocKind
 import com.intuition.shenzhenpdf.core.doc.OpenDoc
 import com.intuition.shenzhenpdf.core.doc.RecentDoc
 import com.intuition.shenzhenpdf.core.feature.LocalNavigator
+import com.intuition.shenzhenpdf.core.ui.LocalEink
 import com.intuition.shenzhenpdf.core.ui.LocalSzPdf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -34,14 +36,34 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Friends in ShenzhenPDF's look: the app's greys, type and corners, Friends' jade as the theme's tertiary colour,
- * sheets on the app's dialog colour, and [background] what the panel sits on.
+ * Friends in ShenzhenPDF's look (DESIGN.md § 4–§ 8, § 19): the app's Material theme as it is (its blue, greys, type,
+ * corners, outlined fields, segmented buttons, pill buttons, switches), menus, dialogs and sheets on the app's dialog
+ * colour, borders instead of tones on e-ink, and [background] what the panel sits on. [inPanel]: inside the document's
+ * panel sheet or pane, under its tabs, where the list's title is a section title rather than a screen title.
  */
 @Composable
-internal fun pdfFriendsTheme(background: Color = MaterialTheme.colorScheme.background): FriendsTheme {
+internal fun pdfFriendsTheme(background: Color = MaterialTheme.colorScheme.surface, inPanel: Boolean = false): FriendsTheme {
     val cs = MaterialTheme.colorScheme
-    val base = FriendsTheme.fromMaterial(accent = cs.tertiary, onAccent = cs.onTertiary)
-    return base.copy(colors = base.colors.copy(surface = background, sheet = LocalSzPdf.current.dialog))
+    val extras = LocalSzPdf.current
+    val eink = LocalEink.current
+    val base = FriendsTheme.fromMaterial()
+    // E-ink has no tones: what is a tone elsewhere gets the outline (DESIGN.md § 4).
+    val edge = if (eink) cs.outline else Color.Transparent
+    val type = MaterialTheme.typography
+    return base.copy(
+        colors = base.colors.copy(
+            surface = background, sheet = extras.dialog, dialog = extras.dialog, menu = extras.dialog,
+            menuLine = if (base.dark && !eink) cs.outlineVariant else edge,
+            searchLine = edge, cardLine = edge, dialogLine = edge,
+            // The search field as the app's filter fields (FilterField); the footer on what the panel sits on.
+            search = cs.surfaceContainerHigh, footer = background, footerLine = cs.outlineVariant,
+        ),
+        type = if (inPanel) base.type.copy(
+            headingSize = base.type.rowTitleSize, headingWeight = type.titleMedium.fontWeight?.weight ?: 500,
+        ) else base.type,
+        shapes = base.shapes.copy(menu = 12.dp),
+        layout = base.layout.copy(headingHeight = if (inPanel) 48.dp else 56.dp),
+    )
 }
 
 /**
@@ -53,13 +75,14 @@ internal fun FriendsScreen(arg: String = "", inPanel: Boolean = false) {
     val nav = LocalNavigator.current
     val cs = MaterialTheme.colorScheme
     val wide = LocalConfiguration.current.screenWidthDp >= 600
-    // What the panel sits on: the tablet's left pane, the phone's panel sheet, or a screen of its own.
+    // What the panel sits on: the tablet's left pane, the phone's panel sheet (the dialog colour), or a screen of its own.
     val theme = pdfFriendsTheme(
         when {
-            !inPanel -> cs.background
+            !inPanel -> cs.surface
             wide -> cs.surfaceContainer
-            else -> cs.surfaceContainerLow
+            else -> LocalSzPdf.current.dialog
         },
+        inPanel = inPanel,
     )
     // On a phone the panel is a sheet over the document: close it so an opened document shows (the shell's 600 dp rule).
     val stepBack = !inPanel || !wide
