@@ -73,4 +73,6 @@ object CoreSettings {
     val drawWithFinger = Setting.bool("drawWithFinger", false)
     /** The last highlighter colour (ARGB), shared by Annotate's highlighter and the selection menu's Highlight. */
     val highlightColor = Setting.int("annotate.highlighter.color", 0xFFFFD43B.toInt())
+    /** Files (documents, a signature's photo) are chosen in SZ Files when it is installed (false: Android's pickers). */
+    val pickWithSzFiles = Setting.bool("pickWithSzFiles", true)
 }

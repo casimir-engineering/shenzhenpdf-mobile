@@ -2,8 +2,6 @@ package com.intuition.shenzhenpdf.annotate.fill
 
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -77,7 +76,9 @@ internal fun SignaturePad(initials: Boolean, onSaved: (ByteArray) -> Unit, onCan
     var photo by remember { mutableStateOf<ByteArray?>(null) }
     var photoFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    val withSzFiles by com.intuition.shenzhenpdf.core.AppGraph.settings
+        .flow(com.intuition.shenzhenpdf.core.settings.CoreSettings.pickWithSzFiles).collectAsState(true)
+    val picker = rememberLauncherForActivityResult(PickPhoto()) { uri ->
         if (uri == null) { if (photo == null) fromPhoto = false; return@rememberLauncherForActivityResult }
         val inkNow = ink
         scope.launch {
@@ -191,7 +192,7 @@ internal fun SignaturePad(initials: Boolean, onSaved: (ByteArray) -> Unit, onCan
                             selected = fromPhoto,
                             onClick = {
                                 fromPhoto = true
-                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                picker.launch(withSzFiles)
                             },
                             shape = SegmentedButtonDefaults.itemShape(1, 2),
                             icon = {

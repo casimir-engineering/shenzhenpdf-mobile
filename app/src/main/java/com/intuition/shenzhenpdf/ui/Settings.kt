@@ -118,8 +118,8 @@ fun SettingsList(state: ShellState) {
             Header("Documents")
             if (szFiles) ListItem(
                 colors = colors, modifier = Modifier.clickable { pickPicker = true },
-                headlineContent = { Text("Choose documents with") },
-                supportingContent = { Text(if (withSzFiles) "SZ Files" else "Android's file picker") },
+                headlineContent = { Text("Choose files with") },
+                supportingContent = { Text(if (withSzFiles) "SZ Files" else "Android's own picker") },
             )
             ListItem(
                 colors = colors, modifier = Modifier.clickable { requestAllFilesAccess(state.activity) },
@@ -169,10 +169,10 @@ fun SettingsList(state: ShellState) {
     if (pickPicker) {
         AlertDialog(
             onDismissRequest = { pickPicker = false },
-            title = { Text("Choose documents with") },
+            title = { Text("Choose files with") },
             text = {
                 Column {
-                    listOf(true to "SZ Files", false to "Android's file picker").forEach { (v, label) ->
+                    listOf(true to "SZ Files", false to "Android's own picker").forEach { (v, label) ->
                         Row(
                             Modifier.fillMaxWidth().selectable(withSzFiles == v) { set(AppSettings.pickWithSzFiles, v); pickPicker = false }
                                 .padding(vertical = 8.dp),
