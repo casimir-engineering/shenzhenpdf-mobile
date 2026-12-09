@@ -34,6 +34,14 @@ object SzFilesPicker {
         return null
     }
 
+    /** One photo chosen in SZ Files (read once, not kept), or null when SZ Files isn't there. */
+    fun photoIntent(context: Context): Intent? {
+        if (!installed(context)) return null
+        val pkg = packageFor(context)
+        val intent = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*").setPackage(pkg)
+        return intent.takeIf { it.resolveActivity(context.packageManager)?.packageName == pkg }
+    }
+
     const val ACTION_SHOW_FILE = "com.intuition.szfiles.action.SHOW_FILE"
     const val EXTRA_PATH = "com.intuition.szfiles.extra.PATH"
 

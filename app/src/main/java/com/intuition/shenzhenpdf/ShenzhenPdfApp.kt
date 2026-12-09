@@ -17,7 +17,7 @@ object AppSettings {
     /** E-ink detection ran once (later the person decides in Settings). */
     val einkChecked = Setting.bool("einkChecked", false)
     /** Open a document picks with SZ Files when it is installed (false: Android's file picker). */
-    val pickWithSzFiles = Setting.bool("pickWithSzFiles", true)
+    val pickWithSzFiles = com.intuition.shenzhenpdf.core.settings.CoreSettings.pickWithSzFiles
 }
 
 class ShenzhenPdfApp : Application() {
