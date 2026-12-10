@@ -62,7 +62,8 @@ internal fun pdfFriendsTheme(background: Color = MaterialTheme.colorScheme.surfa
             headingSize = base.type.rowTitleSize, headingWeight = type.titleMedium.fontWeight?.weight ?: 500,
         ) else base.type,
         shapes = base.shapes.copy(menu = 12.dp),
-        layout = base.layout.copy(headingHeight = if (inPanel) 48.dp else 56.dp),
+        // A screen of its own has a back arrow in its title bar; in the document's panel the title is a section title.
+        layout = base.layout.copy(headingHeight = if (inPanel) 48.dp else 56.dp, backArrow = !inPanel),
     )
 }
 
